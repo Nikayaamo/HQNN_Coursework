@@ -1,33 +1,35 @@
-"""Эксперимент 02: объясняется ли эффект амплитудного кодирования квадратичными формами.
+"""Experiment 02: is the amplitude encoding effect explained by quadratic forms?
 
-В серии amp16 (HQNN_Valid_01) гибридная модель с амплитудным кодированием
-16 признаков в 4 кубита оказалась точнее MLP того же размера на MNIST.
-Гипотеза из README той серии такова. Выход схемы равен
+In the amp16 series (HQNN_Valid_01) the hybrid model with amplitude encoding of
+16 features into 4 qubits turned out to be more accurate than an MLP of the same
+size on MNIST. The hypothesis stated in the README of that series is as follows.
+The circuit output equals
     ⟨Z_k⟩ = ⟨ψ|U† Z_k U|ψ⟩,   ψ = (Wx + b) / ‖Wx + b‖,
-то есть каждый выход является квадратичной формой от нормированного вектора,
-а выходной слой берёт их линейную комбинацию. Если эффект создаёт именно этот
-вид функции, а не квантовая схема как таковая, то классические модели с тем же
-видом функции должны догнать гибридную модель.
+so every output is a quadratic form in the normalised vector, and the output
+layer takes a linear combination of them. If the effect is created by this type
+of function rather than by the quantum circuit as such, classical models with the
+same type of function should catch up with the hybrid model.
 
-Проверяются шесть классических моделей с квадратичным индуктивным сдвигом:
-  logreg_quad_raw   логистическая регрессия на всех мономах степени ≤ 2 от x
-  logreg_quad_norm  то же на мономах от u = x / ‖x‖
-  svm_poly2_norm    SVM с полиномиальным ядром степени 2 на u
-  ortho_quad        Linear(16→16) → нормировка → O·u → Σ_j s_kj (O·u)_j² → Linear(4→2),
-                    где O это произвольная обучаемая ортогональная матрица 16×16,
-                    а s_kj = ±1 повторяет собственные значения Z_k на базисных состояниях.
-                    Это точная классическая копия гибридной модели, в которой
-                    квантовая схема заменена любым вещественным поворотом.
-  unitary_quad      то же с произвольной обучаемой унитарной матрицей 16×16
-                    (комплексной); этот класс функций включает гибридную модель.
-  quad_net_free     то же, но 4 квадратичные формы u^T A_k u с произвольными
-                    симметричными A_k (самый широкий квадратичный класс).
-Гибридная модель, MLP, MLP с нормировкой, логрегрессия и SVM (RBF) взяты из
-HQNN_Valid_01 там, где они уже посчитаны, и досчитаны там, где их нет.
-Разбиения данных совпадают, потому что зависят только от seed.
+Six classical models with a quadratic inductive bias are tested:
+  logreg_quad_raw   logistic regression on all monomials of degree ≤ 2 of x
+  logreg_quad_norm  the same on monomials of u = x / ‖x‖
+  svm_poly2_norm    SVM with a polynomial kernel of degree 2 on u
+  ortho_quad        Linear(16→16) → normalisation → O·u → Σ_j s_kj (O·u)_j² → Linear(4→2),
+                    where O is an arbitrary trainable 16×16 orthogonal matrix
+                    and s_kj = ±1 repeats the eigenvalues of Z_k on the basis states.
+                    This is an exact classical copy of the hybrid model in which
+                    the quantum circuit is replaced by any real rotation.
+  unitary_quad      the same with an arbitrary trainable 16×16 unitary matrix
+                    (complex); this function class contains the hybrid model.
+  quad_net_free     the same, but 4 quadratic forms u^T A_k u with arbitrary
+                    symmetric A_k (the widest quadratic class).
+The hybrid model, MLP, MLP with normalisation, logistic regression and SVM (RBF)
+are taken from HQNN_Valid_01 where they have already been computed, and are
+computed here where they are missing. The data splits coincide because they
+depend only on the seed.
 
-    python quad_forms.py              # считает всё, results/quad.csv
-    python quad_forms.py --summary    # только таблицы и график
+    python quad_forms.py              # computes everything, results/quad.csv
+    python quad_forms.py --summary    # tables and plot only
 """
 from __future__ import annotations
 
@@ -61,7 +63,7 @@ NEW_SK = ("logreg_quad_raw", "logreg_quad_norm", "svm_poly2_norm")
 NEW_TORCH = ("ortho_quad", "unitary_quad", "quad_net_free")
 
 
-# --------------------------------------------------------------------------- классические квадратичные модели
+# --------------------------------------------------------------------------- classical quadratic models
 
 def _unit(X):
     return X / (np.linalg.norm(X, axis=1, keepdims=True) + 1e-12)
@@ -94,19 +96,19 @@ def fit_sklearn(model: str, data):
     return best
 
 
-# --------------------------------------------------------------------------- классические копии гибридной модели
+# --------------------------------------------------------------------------- classical copies of the hybrid model
 
 def z_signs(nq: int) -> torch.Tensor:
-    """s[k, j] = +1, если в базисном состоянии j кубит k равен 0, иначе −1
-    (провод 0 соответствует старшему биту, как в PennyLane)."""
+    """s[k, j] = +1 if qubit k is 0 in basis state j, otherwise −1
+    (wire 0 corresponds to the most significant bit, as in PennyLane)."""
     j = torch.arange(2 ** nq)
     bits = (j[None, :] >> (nq - 1 - torch.arange(nq))[:, None]) & 1
     return (1 - 2 * bits).float()
 
 
 class RotQuad(torch.nn.Module):
-    """Linear(d → 2^n) → нормировка → V·u → ⟨Z_k⟩ = Σ_j s_kj |(V u)_j|² → Linear(n → 2).
-    V = exp(A − A^†) обучается целиком: ортогональная (вещественная) или унитарная."""
+    """Linear(d → 2^n) → normalisation → V·u → ⟨Z_k⟩ = Σ_j s_kj |(V u)_j|² → Linear(n → 2).
+    V = exp(A − A^†) is trained as a whole: orthogonal (real) or unitary."""
 
     def __init__(self, d: int, nq: int, complex_: bool):
         super().__init__()
@@ -143,7 +145,7 @@ class RotQuad(torch.nn.Module):
 
 
 class FreeQuad(torch.nn.Module):
-    """Linear(d → 2^n) → нормировка → 4 квадратичные формы u^T A_k u с любыми симметричными A_k → Linear(4 → 2)."""
+    """Linear(d → 2^n) → normalisation → 4 quadratic forms u^T A_k u with any symmetric A_k → Linear(4 → 2)."""
 
     def __init__(self, d: int, nq: int):
         super().__init__()
@@ -178,8 +180,8 @@ def _acc(model, X, y):
 
 
 def fit_torch(model: str, seed: int, data, epochs=40, batch=32, lrs=(0.01, 0.05)):
-    """Та же процедура, что hqnn_exp._train_torch: для каждого lr лучшие веса по
-    валидации, затем lr выбирается по той же валидации."""
+    """The same procedure as hqnn_exp._train_torch: for every lr the best weights on
+    validation are kept, and the lr is then selected on the same validation set."""
     X_tr, X_va, X_te, y_tr, y_va, y_te = (torch.tensor(a) for a in data)
     best = None
     for lr in lrs:
@@ -207,7 +209,7 @@ def fit_torch(model: str, seed: int, data, epochs=40, batch=32, lrs=(0.01, 0.05)
     return best
 
 
-# --------------------------------------------------------------------------- запуск
+# --------------------------------------------------------------------------- running
 
 def job(args):
     dataset, model, seed = args
@@ -227,7 +229,7 @@ def job(args):
 
 
 def reuse_valid01() -> list[dict]:
-    """Строки, которые уже посчитаны в HQNN_Valid_01 с теми же настройками."""
+    """Rows already computed in HQNN_Valid_01 with the same settings."""
     rows = []
     for name in ("amp16.csv", "encoding.csv"):
         path = VALID01 / name
@@ -259,7 +261,7 @@ def compute():
     todo = [(ds, m, s) for ds, m, s in product(DATASETS, OLD_MODELS + NEW_SK + NEW_TORCH, SEEDS)
             if (ds, m, s) not in have]
     todo.sort(key=lambda t: t[1] == "hybrid")
-    print(f"уже есть {len(rows)} строк, осталось {len(todo)} запусков")
+    print(f"{len(rows)} rows available, {len(todo)} runs remaining")
     with Pool(max(1, (os.cpu_count() or 2))) as pool:
         for row in pool.imap_unordered(job, todo):
             rows.append(row)
@@ -267,21 +269,21 @@ def compute():
     pd.DataFrame(rows)[FIELDS].to_csv(out, index=False)
 
 
-# --------------------------------------------------------------------------- сводка
+# --------------------------------------------------------------------------- summary
 
 ORDER = ["hybrid", "unitary_quad", "ortho_quad", "quad_net_free", "svm_poly2_norm", "logreg_quad_norm",
          "logreg_quad_raw", "mlp", "mlp_norm", "logreg", "svm"]
-NAMES = {"hybrid": "Гибридная (амплитудное кодирование)", "unitary_quad": "Квадр. копия, любая унитарная U",
-         "ortho_quad": "Квадр. копия, любая ортогональная O", "quad_net_free": "4 свободные квадр. формы",
-         "svm_poly2_norm": "SVM, полиномиальное ядро 2, на u", "logreg_quad_norm": "Логрегрессия на мономах u",
-         "logreg_quad_raw": "Логрегрессия на мономах x", "mlp": "MLP", "mlp_norm": "MLP с нормировкой",
-         "logreg": "Логрегрессия", "svm": "SVM (RBF)"}
-SHORT = {"hybrid": "Гибридная", "unitary_quad": "Копия,\nунитарная\nU", "ortho_quad": "Копия,\nортогон.\nO",
-         "quad_net_free": "Свободные\nквадр.\nформы", "svm_poly2_norm": "SVM\npoly2\nна u",
-         "logreg_quad_norm": "Логрегр.\nмономы\nu", "logreg_quad_raw": "Логрегр.\nмономы\nx", "mlp": "MLP",
-         "mlp_norm": "MLP с\nнорми-\nровкой", "logreg": "Логрегр.", "svm": "SVM\n(RBF)"}
+NAMES = {"hybrid": "Hybrid (amplitude encoding)", "unitary_quad": "Quadratic copy, any unitary U",
+         "ortho_quad": "Quadratic copy, any orthogonal O", "quad_net_free": "4 free quadratic forms",
+         "svm_poly2_norm": "SVM, polynomial kernel 2, on u", "logreg_quad_norm": "Logistic regression on monomials of u",
+         "logreg_quad_raw": "Logistic regression on monomials of x", "mlp": "MLP", "mlp_norm": "MLP with normalisation",
+         "logreg": "Logistic regression", "svm": "SVM (RBF)"}
+SHORT = {"hybrid": "Hybrid", "unitary_quad": "Copy,\nunitary\nU", "ortho_quad": "Copy,\northog.\nO",
+         "quad_net_free": "Free\nquadratic\nforms", "svm_poly2_norm": "SVM\npoly2\non u",
+         "logreg_quad_norm": "Log. reg.\nmonomials\nof u", "logreg_quad_raw": "Log. reg.\nmonomials\nof x", "mlp": "MLP",
+         "mlp_norm": "MLP with\nnormal-\nisation", "logreg": "Log. reg.", "svm": "SVM\n(RBF)"}
 COLORS = {"hybrid": "#2a78d6", "quad": "#7c4dbe", "classic": "#9a9a9a"}
-DS_NAMES = {"mnist38": "MNIST, цифры 3 и 8", "breast_cancer": "Breast Cancer Wisconsin"}
+DS_NAMES = {"mnist38": "MNIST, digits 3 and 8", "breast_cancer": "Breast Cancer Wisconsin"}
 
 
 def _color(m):
@@ -294,15 +296,15 @@ def summary():
     from scipy.stats import ttest_rel
     import matplotlib.pyplot as plt
     df = pd.read_csv(RESULTS / "quad.csv")
-    md = ["# Сводка эксперимента 02", "", f"Всего строк: {len(df)}; seed 0–{max(SEEDS)}, "
-          f"признаков {D}, кубитов {N_QUBITS}.", ""]
+    md = ["# Summary of experiment 02", "", f"Total rows: {len(df)}; seeds 0–{max(SEEDS)}, "
+          f"{D} features, {N_QUBITS} qubits.", ""]
     fig, axes = plt.subplots(1, 2, figsize=(17, 6))
     rng = np.random.default_rng(0)
     for ax, ds in zip(axes, DATASETS):
         sub = df[df.dataset == ds]
         h = sub[sub.model == "hybrid"].set_index("seed").test_acc.sort_index()
         md += [f"## {DS_NAMES[ds]}", "",
-               "| Модель | Параметров | Точность на тесте | На обучении | Модель − гибридная | лучше / равна / хуже | p (парный t-тест) |",
+               "| Model | Parameters | Test accuracy | Training | Model − hybrid | better / equal / worse | p (paired t-test) |",
                "|---|---|---|---|---|---|---|"]
         for k, m in enumerate(ORDER):
             s = sub[sub.model == m].set_index("seed").sort_index()
@@ -316,7 +318,7 @@ def summary():
                 cmp_ = f"{round(d.mean(), 3) + 0.0:+.3f} ± {d.std():.3f}"
                 wl = f"{(d > 1e-9).sum()} / {(d.abs() <= 1e-9).sum()} / {(d < -1e-9).sum()}"
                 p = f"{ttest_rel(v.loc[d.index], h.loc[d.index]).pvalue:.3f}"
-            params = int(s.n_params.median()) if m != "svm" and m != "svm_poly2_norm" else f"{int(s.n_params.median())} опорн. в."
+            params = int(s.n_params.median()) if m != "svm" and m != "svm_poly2_norm" else f"{int(s.n_params.median())} supp. vec."
             md.append(f"| {NAMES[m]} | {params} | {v.mean():.3f} ± {v.std():.3f} | {s.train_acc.mean():.3f} | {cmp_} | {wl} | {p} |")
             c = _color(m)
             ax.scatter(k + rng.uniform(-0.12, 0.12, len(v)), v, s=16, color=c, alpha=0.4,
@@ -329,7 +331,7 @@ def summary():
         ax.set_xticks(range(len(ORDER)), [SHORT[m] for m in ORDER], fontsize=8)
         ax.set_xlim(-0.6, len(ORDER) - 0.4)
         ax.set_title(DS_NAMES[ds], fontsize=10, loc="left")
-        ax.set_ylabel("точность на тесте")
+        ax.set_ylabel("test accuracy")
         ax.grid(axis="y", color="#e5e5e5", linewidth=0.8)
         ax.set_axisbelow(True)
         for side in ("top", "right"):
@@ -337,11 +339,11 @@ def summary():
         md.append("")
     from matplotlib.lines import Line2D
     handles = [Line2D([], [], marker="o", ls="", color=COLORS[k], label=l) for k, l in
-               (("hybrid", "гибридная модель"), ("quad", "классические модели с квадратичным сдвигом (новые)"),
-                ("classic", "классические модели из HQNN_Valid_01"))]
+               (("hybrid", "hybrid model"), ("quad", "classical models with a quadratic bias (new)"),
+                ("classic", "classical models from HQNN_Valid_01"))]
     fig.legend(handles=handles, frameon=False, fontsize=9, loc="lower center", ncol=3)
-    fig.suptitle(f"16 признаков, амплитудное кодирование в 4 кубита: гибридная модель против квадратичных моделей "
-                 f"({len(SEEDS)} seed; пунктир это среднее гибридной)", fontsize=11, x=0.01, ha="left")
+    fig.suptitle(f"16 features, amplitude encoding into 4 qubits: hybrid model against quadratic models "
+                 f"({len(SEEDS)} seeds; the dotted line is the hybrid mean)", fontsize=11, x=0.01, ha="left")
     fig.tight_layout(rect=(0, 0.05, 1, 1))
     fig.savefig(RESULTS / "quad.png", dpi=160)
     (RESULTS / "quad_summary.md").write_text("\n".join(md), encoding="utf-8")

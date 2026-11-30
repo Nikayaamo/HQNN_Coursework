@@ -1,10 +1,10 @@
-# Сводка серии `depth`
+# Summary of series `depth`
 
-Всего строк: 60.
+Total rows: 60.
 
-## Зависимость от глубины схемы
+## Dependence on circuit depth
 
-| Слоёв L | Гибридная | MLP | Параметров (гибр. / MLP) | Время, с (гибр. / MLP) | Гибридная − MLP | лучше / равна / хуже |
+| Layers L | Hybrid | MLP | Parameters (hybrid / MLP) | Time, s (hybrid / MLP) | Hybrid − MLP | better / equal / worse |
 |---|---|---|---|---|---|---|
 | 1 | 0.840 ± 0.020 | 0.848 ± 0.023 | 42 / 44 | 12.9 / 5.2 | -0.008 ± 0.010 | 1 / 0 / 4 |
 | 2 | 0.847 ± 0.020 | 0.847 ± 0.010 | 54 / 51 | 19.6 / 1.3 | +0.000 ± 0.013 | 2 / 2 / 1 |

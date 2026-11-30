@@ -1,33 +1,35 @@
-# Гибридные квантовые нейронные сети: честное сравнение с классическими моделями
+# Hybrid Quantum Neural Networks: a fair comparison with classical models
 
-Курсовая работа (ЕНУ, специальность «Технологии искусственного интеллекта»). В работе гибридный квантово-классический классификатор сравнивается с классическими моделями того же размера. Гибридная модель устроена так: вариационная квантовая схема стоит между двумя классическими слоями, реализация на PennyLane и PyTorch. Кроме самого сравнения изучается, как качество гибридной модели зависит от способа кодирования данных, глубины схемы, запутывания, шума и числа кубитов. Все квантовые схемы моделируются на обычном процессоре.
+Coursework project (L. N. Gumilyov Eurasian National University, Artificial Intelligence Technologies). The work compares a hybrid quantum-classical classifier with classical models of matched size. In the hybrid model a variational quantum circuit is placed between classical layers, implemented with PennyLane and PyTorch. The work also studies how its quality depends on data encoding, circuit depth, entanglement, noise, the number of qubits and the amount of training data. All quantum circuits are simulated on a CPU.
 
-В ветке `main` лежит русская версия проекта. В ветке `english` лежит полная английская версия, в которой досчитаны все эксперименты, включая 04 и 05.
+This is the `english` branch, which contains the complete English version with every experiment computed. The `main` branch holds the Russian version, in which experiments 04 and 05 are prepared but not run.
 
-## Структура
+## Structure
 
-| Папка или файл | Содержимое |
+| Folder or file | Contents |
 |---|---|
-| `HQNN_Prob_01/` | Этап 1, постановка задачи и теория. Ноутбук `HQNN_stage1_theory.ipynb` выводит нужную математику: кубиты, гейты, измерение, запутанность, кодирование данных и правило сдвига параметра. Каждая формула проверяется численно, в конце обучается первая минимальная гибридная модель. |
-| `HQNN_Valid_01/` | Этап 2, основные эксперименты. Здесь лежит общий каркас экспериментов, на котором держатся и остальные папки. Серии: базовое сравнение, глубина схемы, кодирование, запутывание и шум, а также эксперименты с конечным числом измерений и с дисперсией градиента. |
-| `HQNN_Valid_02/` | Проверка гипотезы о том, что эффект амплитудного кодирования объясняется квадратичными формами. |
-| `HQNN_Valid_03/` | Обучение модели с кольцом CNOT и с «кирпичной» схемой на 8 и 10 кубитах. |
-| `HQNN_Valid_04/` | Повторная загрузка данных (data re-uploading). В этой ветке есть только скрипт, результаты лежат в ветке `english`. |
-| `HQNN_Valid_05/` | Кривые обучения по объёму обучающей выборки. В этой ветке есть только скрипт, результаты лежат в ветке `english`. |
-| `Материалы_для_изучения.md` | Курсы, книги и статьи, разложенные по этапам. |
+| `HQNN_Prob_01/` | Stage 1 (problem and theory). The notebook `HQNN_stage1_theory.ipynb` derives the required mathematics (qubits, gates, measurement, entanglement, data encoding, the parameter-shift rule), checks every formula numerically, and trains a first minimal hybrid model. |
+| `HQNN_Valid_01/` | Stage 2, main experiments, and the shared experimental framework used by all other folders. Series on the baseline comparison, circuit depth, encoding, entanglement and noise, plus a finite-measurement experiment and a gradient-variance (barren plateau) experiment. |
+| `HQNN_Valid_02/` | Test of the hypothesis that the amplitude encoding effect is explained by quadratic forms. |
+| `HQNN_Valid_03/` | Training with a CNOT ring versus a brickwork entangling layer at 8 and 10 qubits. |
+| `HQNN_Valid_04/` | Data re-uploading: a single-qubit Fourier-series test and MNIST. |
+| `HQNN_Valid_05/` | Learning curves over the size of the training set. |
+| `Study_materials.md` | Courses, books and papers used for the work, ordered by stage. |
 
-В каждой папке есть свой `README.md` с методикой, результатами и командами запуска.
+Every folder has its own `README.md` with the methodology, the results and the commands to reproduce them.
 
-## Главные результаты
+## Main findings
 
-**Угловое кодирование.** Гибридная модель не показывает систематического преимущества перед классическими моделями того же размера ни на MNIST (цифры 3 и 8), ни на Breast Cancer Wisconsin. Различия не превышают 1–1.5 процентного пункта и укладываются в разброс между seed. Глубина схемы и наличие запутывания на качество почти не влияют, его определяет число признаков на входе.
+**Angle encoding.** The hybrid model shows no systematic advantage over classical models of the same size on either MNIST (digits 3 and 8) or Breast Cancer Wisconsin. The differences stay within 1 to 1.5 percentage points and within the spread between seeds. Circuit depth, entanglement and data re-uploading barely affect quality, which is set by the number of input features.
 
-**Амплитудное кодирование.** Единственный воспроизводимый эффект: при кодировании 16 признаков в 4 кубита на MNIST гибридная модель точнее MLP того же размера (на 12 seed из 15, p = 0.001). Эксперимент 02 показал, что эффект целиком объясняется квадратичным видом функции. Классическая копия модели, в которой квантовая схема заменена произвольной ортогональной матрицей, от гибридной неотличима. Логистическая регрессия на попарных произведениях признаков даже точнее (0.981 против 0.965, p = 0.003).
+**Amplitude encoding.** The only reproducible effect is that amplitude encoding of 16 features into 4 qubits makes the hybrid model more accurate than an MLP of equal size on MNIST (12 of 15 seeds, p = 0.001). Experiment 02 shows that this effect is fully explained by the quadratic form of the model's function. A classical copy in which the circuit is replaced by an arbitrary orthogonal matrix is indistinguishable from the hybrid model, and logistic regression on pairwise feature products is even more accurate (0.981 against 0.965, p = 0.003).
 
-**Шум.** На точном симуляторе деполяризующий шум не виден. Он проявляется, только если учесть конечное число измерений.
+**Small training sets.** The hybrid model does not generalise better from few examples. With 25 to 200 training samples it is less accurate than the classical models in both settings, and with amplitude encoding it overfits strongly (experiment 05).
 
-**Исчезающие градиенты.** У кольца CNOT, которое используется в модели, дисперсия градиента экспоненциально падает с ростом числа кубитов даже при двух слоях. Эксперимент 03 показал, что при 8–10 кубитах это только замедляет первые эпохи обучения и не влияет на итоговую точность.
+**Expressiveness.** Re-uploading the data confirms the Fourier-series theory exactly: a single-qubit model with r loadings contains only frequencies up to r. On MNIST, however, it does not improve accuracy, because the expressiveness of the circuit is not the bottleneck (experiment 04).
 
-## Как запустить
+**Noise and gradients.** Depolarising noise is invisible on an exact simulator and becomes visible only when a finite number of measurements is emulated. The CNOT ring used in the model loses gradient variance exponentially with the number of qubits even at depth 2. At 8 to 10 qubits this only slows down the first training epochs and does not affect final accuracy (experiment 03).
 
-Установить зависимости: `pip install -r HQNN_Valid_01/requirements.txt`, а для ноутбука ещё `jupyter`. Ноутбук считается примерно за минуту. Команды для каждой серии экспериментов перечислены в README соответствующей папки. Подвыборка MNIST лежит в `HQNN_Valid_01/data/`, поэтому интернет для запуска не нужен. Все эксперименты детерминированы по seed и при повторном запуске дают те же числа.
+## How to run
+
+Install the dependencies with `pip install -r HQNN_Valid_01/requirements.txt` (plus `jupyter` for the notebook). The notebook runs in about a minute. The commands for every experimental series are listed in the README of the corresponding folder. The included MNIST subsample in `HQNN_Valid_01/data/` means that no internet connection is required. All experiments are deterministic given the seed and reproduce the same numbers when rerun.

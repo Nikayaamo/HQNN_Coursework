@@ -1,8 +1,8 @@
-"""Общий каркас экспериментов курсовой HQNN.
+"""Common experimental framework of the HQNN coursework.
 
-Один эксперимент задаётся объектом Config. Функция run(cfg) загружает данные,
-обучает модель с одинаковой для всех моделей процедурой выбора гиперпараметров
-и возвращает словарь с результатами, который дописывается строкой в CSV.
+One experiment is described by a Config object. The function run(cfg) loads the data,
+trains the model with a hyperparameter selection procedure that is identical for all
+models, and returns a dictionary of results that is appended as a row to a CSV file.
 """
 from __future__ import annotations
 
@@ -29,14 +29,14 @@ SKLEARN_MODELS = ("logreg", "svm")
 
 @dataclass(frozen=True)
 class Config:
-    dataset: str = "mnist38"      # "mnist38" (цифры 3 и 8) или "breast_cancer"
-    model: str = "hybrid"         # "hybrid", "mlp", "logreg", "svm"
+    dataset: str = "mnist38"      # "mnist38" (digits 3 and 8) or "breast_cancer"
+    model: str = "hybrid"         # "hybrid", "mlp", "mlp_norm", "logreg", "svm"
     n_qubits: int = 4
-    n_features: int = 0           # число PCA-компонент; 0 означает «по умолчанию»
-    encoding: str = "angle"       # "angle" или "amplitude"
-    n_layers: int = 2             # число вариационных слоёв
-    entangle: bool = True         # есть ли кольцо CNOT в каждом слое
-    noise: float = 0.0            # вероятность деполяризации после каждого слоя
+    n_features: int = 0           # number of PCA components; 0 means "default"
+    encoding: str = "angle"       # "angle" or "amplitude"
+    n_layers: int = 2             # number of variational layers
+    entangle: bool = True         # whether each layer contains a ring of CNOTs
+    noise: float = 0.0            # depolarisation probability after each layer
     seed: int = 0
     epochs: int = 40
     batch_size: int = 32
@@ -44,22 +44,22 @@ class Config:
 
     @property
     def d(self) -> int:
-        """Сколько признаков получает модель на вход."""
+        """Number of input features the model receives."""
         if self.n_features:
             return self.n_features
         return self.n_qubits if self.encoding == "angle" else 2 ** self.n_qubits
 
     @property
     def q_in(self) -> int:
-        """Размер входа квантовой схемы."""
+        """Input size of the quantum circuit."""
         return self.n_qubits if self.encoding == "angle" else 2 ** self.n_qubits
 
     def key(self) -> str:
-        """Строка, однозначно определяющая запуск (нужна для возобновления)."""
+        """String that uniquely identifies a run (used to resume interrupted series)."""
         return "|".join(f"{f.name}={getattr(self, f.name)}" for f in fields(self))
 
 
-# --------------------------------------------------------------------------- данные
+# --------------------------------------------------------------------------- data
 
 def _raw(dataset: str):
     if dataset == "mnist38":
@@ -68,13 +68,13 @@ def _raw(dataset: str):
     if dataset == "breast_cancer":
         X, y = load_breast_cancer(return_X_y=True)
         return StandardScaler().fit_transform(X), y
-    raise ValueError(f"неизвестный датасет {dataset}")
+    raise ValueError(f"unknown dataset {dataset}")
 
 
 @lru_cache(maxsize=64)
 def load_data(dataset: str, n_features: int, seed: int):
-    """Разбиение 60/20/20 (train/val/test) зависит от seed. PCA и масштабирование
-    обучаются только на train, чтобы в валидацию и тест ничего не протекало."""
+    """The 60/20/20 (train/val/test) split depends on the seed. PCA and scaling are
+    fitted on the training part only, so nothing leaks into validation or test."""
     X, y = _raw(dataset)
     X_tr, X_tmp, y_tr, y_tmp = train_test_split(X, y, test_size=0.4, stratify=y, random_state=seed)
     X_va, X_te, y_va, y_te = train_test_split(X_tmp, y_tmp, test_size=0.5, stratify=y_tmp, random_state=seed)
@@ -84,12 +84,12 @@ def load_data(dataset: str, n_features: int, seed: int):
     return f(X_tr), f(X_va), f(X_te), y_tr, y_va, y_te
 
 
-# --------------------------------------------------------------------------- модели
+# --------------------------------------------------------------------------- models
 
 def make_qlayer(cfg: Config, probs: bool = False) -> qml.qnn.TorchLayer:
-    """Квантовый слой гибридной модели. При probs=True схема возвращает
-    распределение вероятностей битовых строк вместо ⟨Z_i⟩; это нужно, чтобы
-    эмулировать конечное число измерений (см. noise_shots.py)."""
+    """Quantum layer of the hybrid model. With probs=True the circuit returns the
+    probability distribution over bit strings instead of ⟨Z_i⟩; this is used to
+    emulate a finite number of measurements (see noise_shots.py)."""
     nq = cfg.n_qubits
     dev_name = "default.mixed" if cfg.noise > 0 else "default.qubit"
     dev = qml.device(dev_name, wires=nq)
@@ -117,7 +117,7 @@ def make_qlayer(cfg: Config, probs: bool = False) -> qml.qnn.TorchLayer:
 
 
 class Hybrid(torch.nn.Module):
-    """Linear(d → вход схемы) → квантовая схема → Linear(n_qubits → 2)."""
+    """Linear(d → circuit input) → quantum circuit → Linear(n_qubits → 2)."""
 
     def __init__(self, cfg: Config):
         super().__init__()
@@ -131,7 +131,7 @@ class Hybrid(torch.nn.Module):
         if self.angle:
             h = torch.tanh(h) * (np.pi / 2)
         else:
-            h = h + 1e-6  # защита от нулевого вектора при нормировке
+            h = h + 1e-6  # guard against a zero vector during normalisation
         return self.post(self.q(h).float())
 
 
@@ -140,8 +140,8 @@ def hybrid_param_count(cfg: Config) -> int:
 
 
 def mlp_hidden(cfg: Config) -> int:
-    """Ширина скрытого слоя MLP, при которой число параметров ближе всего
-    к гибридной модели с теми же настройками: d*h + h + 2h + 2 ≈ target."""
+    """Hidden width of the MLP whose parameter count is closest to the hybrid
+    model with the same settings: d*h + h + 2h + 2 ≈ target."""
     target = hybrid_param_count(cfg)
     return max(1, round((target - 2) / (cfg.d + 3)))
 
@@ -157,10 +157,10 @@ class Normalize(torch.nn.Module):
 
 
 def make_mlp_norm(cfg: Config) -> torch.nn.Module:
-    """Классический контроль для амплитудного кодирования: тот же входной слой
-    Linear(d → 2^n) и та же нормировка на единичную длину, что в гибридной
-    модели, но вместо квантовой схемы обычный MLP. Ширина h подбирается так,
-    чтобы число параметров было близко к гибридной модели."""
+    """Classical control for amplitude encoding: the same input layer
+    Linear(d → 2^n) and the same normalisation to unit length as in the hybrid
+    model, but an ordinary MLP instead of the quantum circuit. The width h is
+    chosen so that the parameter count is close to that of the hybrid model."""
     q = cfg.q_in
     rest = hybrid_param_count(cfg) - (cfg.d * q + q)
     h = max(1, round((rest - 2) / (q + 3)))
@@ -168,7 +168,7 @@ def make_mlp_norm(cfg: Config) -> torch.nn.Module:
                                torch.nn.Linear(q, h), torch.nn.Tanh(), torch.nn.Linear(h, 2))
 
 
-# --------------------------------------------------------------------------- обучение
+# --------------------------------------------------------------------------- training
 
 def _acc(model, X, y) -> float:
     with torch.no_grad():
@@ -176,9 +176,10 @@ def _acc(model, X, y) -> float:
 
 
 def _train_torch(cfg: Config, data, return_model: bool = False):
-    """Для каждого lr из сетки обучаем модель и запоминаем веса на эпохе
-    с лучшей точностью на валидации. Затем выбираем lr по той же валидации.
-    Процедура одинакова для гибридной модели и MLP."""
+    """For every learning rate in the grid the model is trained and the weights from
+    the epoch with the best validation accuracy are kept. The learning rate is then
+    chosen on the same validation set. The procedure is identical for the hybrid
+    model and the MLPs."""
     X_tr, X_va, X_te, y_tr, y_va, y_te = (torch.tensor(a) for a in data)
     best = None
     for lr in cfg.lrs:
@@ -229,7 +230,7 @@ def _train_sklearn(cfg: Config, data):
             "train_acc": m.score(X_tr, y_tr),
             "val_acc": m.score(X_va, y_va),
             "test_acc": m.score(X_te, y_te),
-            # у SVM нет фиксированного числа весов, записываем число опорных векторов
+            # an SVM has no fixed number of weights, so the number of support vectors is recorded
             "n_params": cfg.d + 1 if cfg.model == "logreg" else int(m.n_support_.sum()),
         }
         if best is None or res["val_acc"] > best["val_acc"]:
@@ -246,7 +247,7 @@ def run(cfg: Config) -> dict:
     elif cfg.model in SKLEARN_MODELS:
         res = _train_sklearn(cfg, data)
     else:
-        raise ValueError(f"неизвестная модель {cfg.model}")
+        raise ValueError(f"unknown model {cfg.model}")
     row = asdict(cfg)
     row["lrs"] = " ".join(map(str, cfg.lrs))
     row["d"] = cfg.d

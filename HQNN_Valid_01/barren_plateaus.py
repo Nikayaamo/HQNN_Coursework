@@ -1,27 +1,29 @@
-"""Дисперсия градиента в зависимости от числа кубитов (barren plateaus).
+"""Gradient variance as a function of the number of qubits (barren plateaus).
 
-Берётся та же вариационная схема, что в гибридной модели (Rot на каждом
-кубите плюс кольцо CNOT), с параметрами, выбранными случайно и равномерно
-на [0, 2π). Для каждой случайной схемы считается производная функции
-стоимости по одному параметру, затем по выборке схем оценивается её
-дисперсия. Если дисперсия убывает экспоненциально с ростом числа кубитов,
-градиентный спуск со случайной инициализации практически не сдвигается.
+The same variational circuit as in the hybrid model is used (Rot on every qubit
+plus a CNOT ring), with parameters drawn uniformly at random from [0, 2π). For each
+random circuit the derivative of the cost function with respect to one parameter is
+computed, and its variance is then estimated over the sample of circuits. If the
+variance decays exponentially with the number of qubits, gradient descent from a
+random initialisation practically does not move.
 
-Сравниваются две функции стоимости (McClean et al. 2018; Cerezo et al. 2021):
-  локальная:   C = <Z_0>                    (измеряется один кубит)
-  глобальная:  C = <Z_0 Z_1 ... Z_{n-1}>    (измеряются все кубиты сразу)
-и две глубины: неглубокая (L = 2, как в модели курсовой) и глубокая (L = 40).
+Two cost functions are compared (McClean et al. 2018; Cerezo et al. 2021):
+  local:   C = <Z_0>                    (one qubit is measured)
+  global:  C = <Z_0 Z_1 ... Z_{n-1}>    (all qubits are measured at once)
+together with two depths: shallow (L = 2, as in the coursework model) and deep (L = 40).
 
-Запутывающий слой берётся в двух вариантах. «ring» совпадает с моделью
-курсовой: CNOT(0,1), CNOT(1,2), ..., CNOT(n-1,0) применяются друг за другом.
-«brick» ставит CNOT сначала на пары (0,1), (2,3), ..., затем на (1,2), (3,4), ...,
-поэтому за один слой влияние кубита распространяется только на соседей.
+The entangling layer comes in two variants. "ring" matches the coursework model:
+CNOT(0,1), CNOT(1,2), ..., CNOT(n-1,0) are applied one after another. "brick" places
+CNOTs first on the pairs (0,1), (2,3), ..., and then on (1,2), (3,4), ..., so that
+within one layer a qubit influences only its neighbours.
 
-    python barren_plateaus.py            # результаты в results/barren.csv и results/barren.png
+    python barren_plateaus.py            # results in results/barren.csv and results/barren.png
+    python barren_plateaus.py --plot     # only redraw the plot from an existing CSV
 """
 from __future__ import annotations
 
 import csv
+import sys
 import time
 from functools import reduce
 from pathlib import Path
@@ -38,8 +40,8 @@ N_SAMPLES = 200
 COLORS = {("local", "L = 2"): "#2a78d6", ("local", "L = 40"): "#86b6ef",
           ("global", "L = 2"): "#eb6834", ("global", "L = 40"): "#f4a582"}
 STYLES = {"L = 2": "-", "L = 40": "--"}
-ANSATZE = {"ring": "кольцо CNOT (как в модели)", "brick": "кирпичная кладка CNOT"}
-NAMES = {"local": "локальная ⟨Z₀⟩", "global": "глобальная ⟨Z₀…Zₙ₋₁⟩"}
+ANSATZE = {"ring": "CNOT ring (as in the model)", "brick": "CNOT brickwork"}
+NAMES = {"local": "local ⟨Z₀⟩", "global": "global ⟨Z₀…Zₙ₋₁⟩"}
 
 
 def entangler(n: int, ansatz: str):
@@ -55,8 +57,8 @@ def entangler(n: int, ansatz: str):
 
 
 def grad_samples(n: int, L: int, rng: np.random.Generator, ansatz: str = "ring") -> dict[str, np.ndarray]:
-    """Производная по параметру RY первого слоя на кубите 0 (weights[0, 0, 1])
-    для N_SAMPLES случайных схем, для обеих функций стоимости."""
+    """Derivative with respect to the RY parameter of the first layer on qubit 0
+    (weights[0, 0, 1]) for N_SAMPLES random circuits, for both cost functions."""
     dev = qml.device("default.qubit", wires=n)
     obs_global = reduce(lambda a, b: a @ b, [qml.PauliZ(w) for w in range(n)])
 
@@ -79,7 +81,38 @@ def grad_samples(n: int, L: int, rng: np.random.Generator, ansatz: str = "ring")
     return {k: np.array(v) for k, v in out.items()}
 
 
+def plot(rows: list[dict]):
+    fig, axes = plt.subplots(1, 2, figsize=(12, 4.6), sharey=True)
+    ns = np.array(QUBITS)
+    for ax, (ansatz, aname) in zip(axes, ANSATZE.items()):
+        for cost in ("local", "global"):
+            for dname in DEPTHS:
+                sub = [r for r in rows if r["ansatz"] == ansatz and r["cost"] == cost and r["depth"] == dname]
+                ax.plot([r["n_qubits"] for r in sub], [r["var_grad"] for r in sub], STYLES[dname],
+                        marker="o", ms=7, lw=2, color=COLORS[(cost, dname)], mec="white", mew=1.5,
+                        label=f"{NAMES[cost]}, {dname}")
+        ax.plot(ns, 0.25 * 2.0 ** (-ns), ":", color="#888888", lw=1.2, label="reference ∝ 2⁻ⁿ")
+        ax.set_yscale("log")
+        ax.set_xticks(QUBITS)
+        ax.set_xlabel("number of qubits n")
+        ax.grid(color="#e5e5e5", linewidth=0.8, which="major")
+        ax.set_axisbelow(True)
+        for side in ("top", "right"):
+            ax.spines[side].set_visible(False)
+        ax.set_title(aname, fontsize=10, loc="left")
+    axes[0].set_ylabel("Var(∂C/∂θ)")
+    axes[0].legend(fontsize=8, frameon=False, loc="lower left")
+    fig.suptitle(f"Gradient variance over {N_SAMPLES} random circuits", fontsize=11, x=0.01, ha="left")
+    fig.tight_layout()
+    fig.savefig(RESULTS / "barren.png", dpi=160)
+
+
 def main():
+    if len(sys.argv) > 1 and sys.argv[1] == "--plot":
+        with (RESULTS / "barren.csv").open(newline="", encoding="utf-8") as f:
+            rows = [{**r, "n_qubits": int(r["n_qubits"]), "var_grad": float(r["var_grad"])} for r in csv.DictReader(f)]
+        plot(rows)
+        return
     torch.set_num_threads(1)
     rng = np.random.default_rng(0)
     rows = []
@@ -100,29 +133,7 @@ def main():
         writer.writeheader()
         writer.writerows(rows)
 
-    fig, axes = plt.subplots(1, 2, figsize=(12, 4.6), sharey=True)
-    ns = np.array(QUBITS)
-    for ax, (ansatz, aname) in zip(axes, ANSATZE.items()):
-        for cost in ("local", "global"):
-            for dname in DEPTHS:
-                sub = [r for r in rows if r["ansatz"] == ansatz and r["cost"] == cost and r["depth"] == dname]
-                ax.plot([r["n_qubits"] for r in sub], [r["var_grad"] for r in sub], STYLES[dname],
-                        marker="o", ms=7, lw=2, color=COLORS[(cost, dname)], mec="white", mew=1.5,
-                        label=f"{NAMES[cost]}, {dname}")
-        ax.plot(ns, 0.25 * 2.0 ** (-ns), ":", color="#888888", lw=1.2, label="ориентир ∝ 2⁻ⁿ")
-        ax.set_yscale("log")
-        ax.set_xticks(QUBITS)
-        ax.set_xlabel("число кубитов n")
-        ax.grid(color="#e5e5e5", linewidth=0.8, which="major")
-        ax.set_axisbelow(True)
-        for side in ("top", "right"):
-            ax.spines[side].set_visible(False)
-        ax.set_title(aname, fontsize=10, loc="left")
-    axes[0].set_ylabel("Var(∂C/∂θ)")
-    axes[0].legend(fontsize=8, frameon=False, loc="lower left")
-    fig.suptitle(f"Дисперсия градиента по {N_SAMPLES} случайным схемам", fontsize=11, x=0.01, ha="left")
-    fig.tight_layout()
-    fig.savefig(RESULTS / "barren.png", dpi=160)
+    plot(rows)
 
 
 if __name__ == "__main__":

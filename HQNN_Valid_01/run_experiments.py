@@ -1,12 +1,12 @@
-"""Запуск серии экспериментов и запись результатов в results/<серия>.csv.
+"""Run a series of experiments and write the results to results/<series>.csv.
 
-Примеры:
-    python run_experiments.py base              # базовое сравнение
-    python run_experiments.py depth --workers 2 # зависимость от глубины схемы
-    python run_experiments.py --list            # какие серии есть
+Examples:
+    python run_experiments.py base              # baseline comparison
+    python run_experiments.py depth --workers 2 # dependence on circuit depth
+    python run_experiments.py --list            # list the available series
 
-Уже выполненные конфигурации пропускаются, поэтому прерванный запуск можно
-просто повторить той же командой.
+Configurations that have already been computed are skipped, so an interrupted
+run can simply be repeated with the same command.
 """
 from __future__ import annotations
 
@@ -25,22 +25,22 @@ RESULTS = Path(__file__).resolve().parent / "results"
 
 
 def grid_base():
-    """Гибридная модель против классических ориентиров на двух датасетах."""
+    """Hybrid model against classical baselines on two datasets."""
     for ds, nq, model, s in product(("mnist38", "breast_cancer"), (4, 8),
                                     ("hybrid", "mlp", "logreg", "svm"), SEEDS):
         yield Config(dataset=ds, model=model, n_qubits=nq, seed=s)
 
 
 def grid_depth():
-    """Глубина схемы от 1 до 6 слоёв; MLP подбирается под каждую глубину."""
+    """Circuit depth from 1 to 6 layers; the MLP is resized for every depth."""
     for L, model, s in product(range(1, 7), ("hybrid", "mlp"), SEEDS):
         yield Config(dataset="mnist38", model=model, n_qubits=4, n_layers=L, seed=s)
 
 
 def grid_encoding():
-    """Угловое кодирование против амплитудного: при равном числе признаков
-    (4 признака: 4 кубита против 2) и при равном числе кубитов (4 кубита:
-    4 признака против 16)."""
+    """Angle versus amplitude encoding: at an equal number of features
+    (4 features: 4 qubits versus 2) and at an equal number of qubits (4 qubits:
+    4 features versus 16)."""
     variants = (
         dict(encoding="angle", n_qubits=4),
         dict(encoding="amplitude", n_qubits=2, n_features=4),
@@ -52,21 +52,21 @@ def grid_encoding():
 
 
 def grid_amp16():
-    """Проверка единственного заметного эффекта серии encoding на 15 seed:
-    амплитудное кодирование 16 признаков в 4 кубита на MNIST. Модель mlp_norm
-    повторяет нормировку гибридной модели без квантовой схемы."""
+    """Re-test of the only notable effect of the encoding series on 15 seeds:
+    amplitude encoding of 16 features into 4 qubits on MNIST. The mlp_norm model
+    repeats the normalisation of the hybrid model without the quantum circuit."""
     for model, s in product(("hybrid", "mlp", "mlp_norm", "logreg", "svm"), range(15)):
         yield Config(dataset="mnist38", model=model, encoding="amplitude", n_qubits=4, seed=s)
 
 
 def grid_entanglement():
-    """Та же схема с кольцом CNOT и без него."""
+    """The same circuit with and without the CNOT ring."""
     for ds, nq, ent, s in product(("mnist38", "breast_cancer"), (4, 8), (True, False), SEEDS):
         yield Config(dataset=ds, model="hybrid", n_qubits=nq, entangle=ent, seed=s)
 
 
 def grid_noise():
-    """Деполяризующий шум после каждого слоя (симулятор default.mixed)."""
+    """Depolarising noise after each layer (default.mixed simulator)."""
     for p, s in product((0.0, 0.01, 0.03, 0.05, 0.1, 0.2), SEEDS):
         yield Config(dataset="mnist38", model="hybrid", n_qubits=4, noise=p, seed=s, epochs=30)
 
@@ -89,10 +89,10 @@ def _done_keys(path: Path) -> set[str]:
 
 
 def _reuse(out: Path, wanted: set[str]) -> None:
-    """Если такая же конфигурация уже посчитана в другой серии (например,
-    схема с запутыванием и L=2 совпадает с базовой), строка копируется,
-    а не считается заново. Запуски детерминированы по seed, поэтому
-    результат тот же."""
+    """If the same configuration has already been computed in another series (for
+    example, the entangled circuit with L=2 coincides with the baseline one), its row
+    is copied instead of being recomputed. Runs are deterministic given the seed,
+    so the result is the same."""
     have = _done_keys(out)
     rows = []
     for other in sorted(RESULTS.glob("*.csv")):
@@ -111,7 +111,7 @@ def _reuse(out: Path, wanted: set[str]) -> None:
         if write_header:
             writer.writeheader()
         writer.writerows(rows)
-    print(f"взято из других серий: {len(rows)} строк")
+    print(f"reused from other series: {len(rows)} rows")
 
 
 def main():
@@ -122,7 +122,7 @@ def main():
     args = ap.parse_args()
     if args.list or not args.series:
         for name, fn in GRIDS.items():
-            print(f"{name:13s} {len(list(fn())):4d} запусков  {fn.__doc__.split(chr(10))[0]}")
+            print(f"{name:13s} {len(list(fn())):4d} runs  {fn.__doc__.split(chr(10))[0]}")
         return
 
     out = RESULTS / f"{args.series}.csv"
@@ -130,9 +130,9 @@ def main():
     _reuse(out, {c.key() for c in GRIDS[args.series]()})
     done = _done_keys(out)
     todo = [c for c in GRIDS[args.series]() if c.key() not in done]
-    # сначала быстрые классические модели, потом гибридные
+    # fast classical models first, then the hybrid ones
     todo.sort(key=lambda c: (c.model == "hybrid", c.n_qubits, c.noise))
-    print(f"серия {args.series}: выполнено {len(done)}, осталось {len(todo)}, процессов {args.workers}")
+    print(f"series {args.series}: done {len(done)}, remaining {len(todo)}, workers {args.workers}")
     if not todo:
         return
 

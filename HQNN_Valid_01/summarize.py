@@ -1,9 +1,9 @@
-"""Сводка серии экспериментов: таблицы среднее ± std по seed, попарные
-разности на одинаковых разбиениях и график.
+"""Summary of an experimental series: mean ± std tables over seeds, paired
+differences on identical splits, and a plot.
 
-    python summarize.py base          # одна серия
-    python summarize.py all           # все посчитанные серии
-создаёт results/<серия>_summary.md и results/<серия>.png
+    python summarize.py base          # one series
+    python summarize.py all           # every series that has been computed
+creates results/<series>_summary.md and results/<series>.png
 """
 from __future__ import annotations
 
@@ -16,10 +16,10 @@ import pandas as pd
 
 RESULTS = Path(__file__).resolve().parent / "results"
 MODEL_ORDER = ["hybrid", "mlp", "logreg", "svm"]
-MODEL_NAMES = {"hybrid": "Гибридная", "mlp": "MLP", "mlp_norm": "MLP с нормировкой", "logreg": "Логрегрессия", "svm": "SVM (RBF)"}
-# фиксированный порядок категориальных цветов: цвет закреплён за моделью
+MODEL_NAMES = {"hybrid": "Hybrid", "mlp": "MLP", "mlp_norm": "MLP with normalisation", "logreg": "Logistic regression", "svm": "SVM (RBF)"}
+# fixed categorical colour order: each colour is tied to a model
 MODEL_COLORS = {"hybrid": "#2a78d6", "mlp": "#eb6834", "mlp_norm": "#e87ba4", "logreg": "#1baf7a", "svm": "#eda100"}
-DS_NAMES = {"mnist38": "MNIST, цифры 3 и 8", "breast_cancer": "Breast Cancer Wisconsin"}
+DS_NAMES = {"mnist38": "MNIST, digits 3 and 8", "breast_cancer": "Breast Cancer Wisconsin"}
 
 
 def table(df: pd.DataFrame) -> str:
@@ -27,7 +27,7 @@ def table(df: pd.DataFrame) -> str:
     s = g.agg(test_mean=("test_acc", "mean"), test_std=("test_acc", "std"),
               train_mean=("train_acc", "mean"), params=("n_params", "median"),
               sec=("seconds", "mean"), n=("seed", "count")).reset_index()
-    lines = ["| Датасет | Признаков | Модель | Точность на тесте | Точность на обучении | Параметров | Время, с | Seed |",
+    lines = ["| Dataset | Features | Model | Test accuracy | Training accuracy | Parameters | Time, s | Seeds |",
              "|---|---|---|---|---|---|---|---|"]
     for ds in ["mnist38", "breast_cancer"]:
         for nq in sorted(s.n_qubits.unique()):
@@ -36,15 +36,15 @@ def table(df: pd.DataFrame) -> str:
                 if r.empty:
                     continue
                 r = r.iloc[0]
-                params = f"{int(r.params)}" + (" (опорных векторов)" if m == "svm" else "")
+                params = f"{int(r.params)}" + (" (support vectors)" if m == "svm" else "")
                 lines.append(f"| {DS_NAMES[ds]} | {nq} | {MODEL_NAMES[m]} | {r.test_mean:.3f} ± {r.test_std:.3f} "
                              f"| {r.train_mean:.3f} | {params} | {r.sec:.1f} | {int(r.n)} |")
     return "\n".join(lines)
 
 
 def paired(df: pd.DataFrame) -> str:
-    """Разность точности (гибридная минус ориентир) на одном и том же разбиении."""
-    lines = ["| Датасет | Признаков | Сравнение | Разность, среднее ± std | Гибридная лучше / равна / хуже |",
+    """Accuracy difference (hybrid minus baseline) on the same split."""
+    lines = ["| Dataset | Features | Comparison | Difference, mean ± std | Hybrid better / equal / worse |",
              "|---|---|---|---|---|"]
     for ds in ["mnist38", "breast_cancer"]:
       for nq in sorted(df.n_qubits.unique()):
@@ -55,9 +55,9 @@ def paired(df: pd.DataFrame) -> str:
             d = (h - b).dropna()
             if d.empty:
                 continue
-            mean = round(d.mean(), 3) + 0.0  # убираем «-0.000»
+            mean = round(d.mean(), 3) + 0.0  # avoid printing "-0.000"
             win, tie, loss = (d > 1e-9).sum(), (d.abs() <= 1e-9).sum(), (d < -1e-9).sum()
-            lines.append(f"| {DS_NAMES[ds]} | {nq} | гибридная − {MODEL_NAMES[m]} | {mean:+.3f} ± {d.std():.3f} "
+            lines.append(f"| {DS_NAMES[ds]} | {nq} | hybrid − {MODEL_NAMES[m]} | {mean:+.3f} ± {d.std():.3f} "
                          f"| {win} / {tie} / {loss} |")
     return "\n".join(lines)
 
@@ -84,22 +84,22 @@ def plot(df: pd.DataFrame, path: Path):
                 ax.annotate(f"{v.mean():.3f}", (k + 0.2, v.mean()), va="center", fontsize=9, color="#333333")
             ax.set_xticks(range(len(MODEL_ORDER)), [MODEL_NAMES[m] for m in MODEL_ORDER], fontsize=9)
             ax.set_xlim(-0.5, len(MODEL_ORDER) - 0.2)
-            ax.set_title(f"{DS_NAMES[ds]}, {nq} признака" if nq == 4 else f"{DS_NAMES[ds]}, {nq} признаков",
+            ax.set_title(f"{DS_NAMES[ds]}, {nq} features",
                          fontsize=10, loc="left")
             ax.grid(axis="y", color="#e5e5e5", linewidth=0.8)
             ax.set_axisbelow(True)
             for side in ("top", "right"):
                 ax.spines[side].set_visible(False)
             if j == 0:
-                ax.set_ylabel("точность на тесте")
-    fig.suptitle("Базовое сравнение: точки соответствуют seed, крупный маркер это среднее ± std",
+                ax.set_ylabel("test accuracy")
+    fig.suptitle("Baseline comparison: dots are individual seeds, the large marker is mean ± std",
                  fontsize=11, x=0.01, ha="left")
     fig.tight_layout()
     fig.savefig(path, dpi=160)
 
 
 
-# --------------------------------------------------------------------------- общие помощники
+# --------------------------------------------------------------------------- shared helpers
 
 def _style(ax, ylabel=None):
     ax.grid(axis="y", color="#e5e5e5", linewidth=0.8)
@@ -115,7 +115,7 @@ def _ms(v: pd.Series) -> str:
 
 
 def _paired_line(a: pd.Series, b: pd.Series) -> str:
-    """Разность a − b по seed: «среднее ± std | лучше / равна / хуже»."""
+    """Difference a − b over seeds: "mean ± std | better / equal / worse"."""
     d = (a - b).dropna()
     mean = round(d.mean(), 3) + 0.0
     w, t, l = (d > 1e-9).sum(), (d.abs() <= 1e-9).sum(), (d < -1e-9).sum()
@@ -132,8 +132,8 @@ def _band(ax, x, groups, color, label, ls="-"):
 # --------------------------------------------------------------------------- base
 
 def summarize_base(df):
-    md = ["## Точность по моделям", "", table(df), "",
-          "## Попарные разности на одинаковых разбиениях", "", paired(df), ""]
+    md = ["## Accuracy by model", "", table(df), "",
+          "## Paired differences on identical splits", "", paired(df), ""]
     plot(df, RESULTS / "base.png")
     return md
 
@@ -142,7 +142,7 @@ def summarize_base(df):
 
 def summarize_depth(df):
     Ls = sorted(df.n_layers.unique())
-    lines = ["| Слоёв L | Гибридная | MLP | Параметров (гибр. / MLP) | Время, с (гибр. / MLP) | Гибридная − MLP | лучше / равна / хуже |",
+    lines = ["| Layers L | Hybrid | MLP | Parameters (hybrid / MLP) | Time, s (hybrid / MLP) | Hybrid − MLP | better / equal / worse |",
              "|---|---|---|---|---|---|---|"]
     for L in Ls:
         h = df[(df.n_layers == L) & (df.model == "hybrid")].set_index("seed")
@@ -154,30 +154,30 @@ def summarize_depth(df):
         sub = df[df.model == model]
         _band(axes[0], Ls, [sub[sub.n_layers == L].test_acc for L in Ls], MODEL_COLORS[model], MODEL_NAMES[model])
         _band(axes[1], Ls, [sub[sub.n_layers == L].train_acc for L in Ls], MODEL_COLORS[model], MODEL_NAMES[model])
-    axes[0].set_title("Точность на тесте", fontsize=10, loc="left")
-    axes[1].set_title("Точность на обучении", fontsize=10, loc="left")
+    axes[0].set_title("Test accuracy", fontsize=10, loc="left")
+    axes[1].set_title("Training accuracy", fontsize=10, loc="left")
     for ax in axes:
-        ax.set_xlabel("число вариационных слоёв L (MLP подобран по числу параметров)")
+        ax.set_xlabel("number of variational layers L (MLP matched in parameter count)")
         ax.set_xticks(Ls)
-        _style(ax, "точность")
+        _style(ax, "accuracy")
     axes[0].legend(frameon=False)
-    fig.suptitle("MNIST 3 и 8, 4 кубита: зависимость от глубины схемы (среднее ± std по 5 seed)",
+    fig.suptitle("MNIST 3 and 8, 4 qubits: dependence on circuit depth (mean ± std over 5 seeds)",
                  fontsize=11, x=0.01, ha="left")
     fig.tight_layout()
     fig.savefig(RESULTS / "depth.png", dpi=160)
-    return ["## Зависимость от глубины схемы", "", "\n".join(lines), ""]
+    return ["## Dependence on circuit depth", "", "\n".join(lines), ""]
 
 
 # --------------------------------------------------------------------------- encoding
 
 VARIANT_ORDER = [("angle", 4, 4), ("amplitude", 2, 4), ("amplitude", 4, 16)]
-VARIANT_NAMES = {("angle", 4, 4): "угловое,\n4 кубита, 4 признака",
-                 ("amplitude", 2, 4): "амплитудное,\n2 кубита, 4 признака",
-                 ("amplitude", 4, 16): "амплитудное,\n4 кубита, 16 признаков"}
+VARIANT_NAMES = {("angle", 4, 4): "angle,\n4 qubits, 4 features",
+                 ("amplitude", 2, 4): "amplitude,\n2 qubits, 4 features",
+                 ("amplitude", 4, 16): "amplitude,\n4 qubits, 16 features"}
 
 
 def summarize_encoding(df):
-    lines = ["| Датасет | Кодирование | Кубитов | Признаков | Гибридная | MLP | Логрегрессия | SVM | Параметров (гибр. / MLP) | Гибридная − MLP | лучше / равна / хуже |",
+    lines = ["| Dataset | Encoding | Qubits | Features | Hybrid | MLP | Logistic regression | SVM | Parameters (hybrid / MLP) | Hybrid − MLP | better / equal / worse |",
              "|---|---|---|---|---|---|---|---|---|---|---|"]
     fig, axes = plt.subplots(1, 2, figsize=(12.5, 4.4))
     offsets = dict(zip(MODEL_ORDER, (-0.24, -0.08, 0.08, 0.24)))
@@ -185,9 +185,9 @@ def summarize_encoding(df):
         for k, (enc, nq, d) in enumerate(VARIANT_ORDER):
             sel = df[(df.dataset == ds) & (df.encoding == enc) & (df.n_qubits == nq) & (df.d == d)]
             by = {m: sel[sel.model == m].set_index("seed") for m in MODEL_ORDER}
-            enc_ru = "угловое" if enc == "angle" else "амплитудное"
+            enc_name = "angle" if enc == "angle" else "amplitude"
             h, m = by["hybrid"], by["mlp"]
-            lines.append(f"| {DS_NAMES[ds]} | {enc_ru} | {nq} | {d} | " +
+            lines.append(f"| {DS_NAMES[ds]} | {enc_name} | {nq} | {d} | " +
                          " | ".join(_ms(by[x].test_acc) if len(by[x]) else "" for x in MODEL_ORDER) +
                          f" | {int(h.n_params.median())} / {int(m.n_params.median())} | {_paired_line(h.test_acc, m.test_acc)} |")
             for model in MODEL_ORDER:
@@ -199,13 +199,13 @@ def summarize_encoding(df):
         ax.set_xticks(range(3), [VARIANT_NAMES[v] for v in VARIANT_ORDER], fontsize=8.5)
         ax.set_xlim(-0.5, 2.5)
         ax.set_title(DS_NAMES[ds], fontsize=10, loc="left")
-        _style(ax, "точность на тесте")
+        _style(ax, "test accuracy")
     axes[0].legend(frameon=False, fontsize=8.5)
-    fig.suptitle("Угловое и амплитудное кодирование (среднее ± std по 5 seed; классические модели получают те же признаки)",
+    fig.suptitle("Angle and amplitude encoding (mean ± std over 5 seeds; classical models receive the same features)",
                  fontsize=11, x=0.01, ha="left")
     fig.tight_layout()
     fig.savefig(RESULTS / "encoding.png", dpi=160)
-    return ["## Угловое и амплитудное кодирование", "", "\n".join(lines), ""]
+    return ["## Angle and amplitude encoding", "", "\n".join(lines), ""]
 
 
 # --------------------------------------------------------------------------- amp16
@@ -215,17 +215,17 @@ def summarize_amp16(df):
     AMP_ORDER = [m for m in ["hybrid", "mlp", "mlp_norm", "logreg", "svm"] if m in set(df.model)]
     by = {m: df[df.model == m].set_index("seed").sort_index() for m in AMP_ORDER}
     n = len(by["hybrid"])
-    lines = ["| Модель | Точность на тесте | Точность на обучении |", "|---|---|---|"]
+    lines = ["| Model | Test accuracy | Training accuracy |", "|---|---|---|"]
     for m in AMP_ORDER:
         lines.append(f"| {MODEL_NAMES[m]} | {_ms(by[m].test_acc)} | {_ms(by[m].train_acc)} |")
-    pl = ["| Сравнение | Разность, среднее ± std | лучше / равна / хуже | p (парный t-тест) | p (Уилкоксон) |",
+    pl = ["| Comparison | Difference, mean ± std | better / equal / worse | p (paired t-test) | p (Wilcoxon) |",
           "|---|---|---|---|---|"]
     for m in AMP_ORDER[1:]:
         a, b = by["hybrid"].test_acc, by[m].test_acc
         t_p = ttest_rel(a, b).pvalue
         d = a - b
         w_p = wilcoxon(d[d.abs() > 1e-9]).pvalue if (d.abs() > 1e-9).sum() > 0 else float("nan")
-        pl.append(f"| гибридная − {MODEL_NAMES[m]} | {_paired_line(a, b)} | {t_p:.3f} | {w_p:.3f} |")
+        pl.append(f"| hybrid − {MODEL_NAMES[m]} | {_paired_line(a, b)} | {t_p:.3f} | {w_p:.3f} |")
     fig, ax = plt.subplots(figsize=(8.5, 4.4))
     rng = np.random.default_rng(0)
     for k, m in enumerate(AMP_ORDER):
@@ -235,13 +235,13 @@ def summarize_amp16(df):
         ax.errorbar(k, v.mean(), yerr=v.std(ddof=1), fmt="o", ms=8, color=MODEL_COLORS[m], elinewidth=2,
                     mec="white", mew=1.5, zorder=3)
         ax.annotate(f"{v.mean():.3f}", (k + 0.2, v.mean()), va="center", fontsize=9, color="#333333")
-    ax.set_xticks(range(len(AMP_ORDER)), [MODEL_NAMES[m].replace(" с ", "\nс ") for m in AMP_ORDER], fontsize=9)
+    ax.set_xticks(range(len(AMP_ORDER)), [MODEL_NAMES[m].replace(" with ", "\nwith ").replace("Logistic ", "Logistic\n") for m in AMP_ORDER], fontsize=9)
     ax.set_xlim(-0.5, len(AMP_ORDER) - 0.2)
-    _style(ax, "точность на тесте")
-    ax.set_title(f"MNIST 3 и 8, 16 признаков, амплитудное кодирование в 4 кубита ({n} seed)", fontsize=10, loc="left")
+    _style(ax, "test accuracy")
+    ax.set_title(f"MNIST 3 and 8, 16 features, amplitude encoding into 4 qubits ({n} seeds)", fontsize=10, loc="left")
     fig.tight_layout()
     fig.savefig(RESULTS / "amp16.png", dpi=160)
-    return ["## Проверка амплитудного кодирования 16 признаков на расширенном числе seed", "",
+    return ["## Re-test of amplitude encoding of 16 features on an extended number of seeds", "",
             "\n".join(lines), "", "\n".join(pl), ""]
 
 
@@ -250,7 +250,7 @@ def summarize_amp16(df):
 def summarize_entanglement(df):
     df = df.copy()
     df["entangle"] = df.entangle.astype(str).str.lower() == "true"
-    lines = ["| Датасет | Кубитов | С кольцом CNOT | Без CNOT | С CNOT − без CNOT | лучше / равна / хуже | Обучение (с / без) |",
+    lines = ["| Dataset | Qubits | With CNOT ring | Without CNOT | With − without | better / equal / worse | Training (with / without) |",
              "|---|---|---|---|---|---|---|"]
     fig, axes = plt.subplots(1, 2, figsize=(11, 4.2))
     colors = {True: "#2a78d6", False: "#86b6ef"}
@@ -265,61 +265,61 @@ def summarize_entanglement(df):
                 v = src.test_acc.values
                 ax.errorbar(k + off, v.mean(), yerr=v.std(ddof=1), fmt="o", ms=8, color=colors[ent],
                             elinewidth=2, mec="white", mew=1.5,
-                            label=("с кольцом CNOT" if ent else "без CNOT") if k == 0 else None)
-        ax.set_xticks(range(len(df.n_qubits.unique())), [f"{q} кубита" if q == 4 else f"{q} кубитов"
+                            label=("with CNOT ring" if ent else "without CNOT") if k == 0 else None)
+        ax.set_xticks(range(len(df.n_qubits.unique())), [f"{q} qubits"
                                                         for q in sorted(df.n_qubits.unique())])
         ax.set_xlim(-0.5, len(df.n_qubits.unique()) - 0.5)
         ax.set_title(DS_NAMES[ds], fontsize=10, loc="left")
-        _style(ax, "точность на тесте")
+        _style(ax, "test accuracy")
     axes[0].legend(frameon=False)
-    fig.suptitle("Гибридная модель с запутыванием и без него (среднее ± std по 5 seed)", fontsize=11, x=0.01, ha="left")
+    fig.suptitle("Hybrid model with and without entanglement (mean ± std over 5 seeds)", fontsize=11, x=0.01, ha="left")
     fig.tight_layout()
     fig.savefig(RESULTS / "entanglement.png", dpi=160)
-    return ["## Влияние запутывающих гейтов", "", "\n".join(lines), ""]
+    return ["## Effect of entangling gates", "", "\n".join(lines), ""]
 
 
 # --------------------------------------------------------------------------- noise
 
 def summarize_noise(df):
     ps = sorted(df.noise.unique())
-    lines = ["| Вероятность деполяризации p | Точность на тесте | Точность на обучении | Время, с |",
+    lines = ["| Depolarisation probability p | Test accuracy | Training accuracy | Time, s |",
              "|---|---|---|---|"]
     for p in ps:
         s = df[df.noise == p]
         lines.append(f"| {p:g} | {_ms(s.test_acc)} | {_ms(s.train_acc)} | {s.seconds.mean():.1f} |")
     ref_note = []
     fig, ax = plt.subplots(figsize=(8.5, 4.4))
-    _band(ax, ps, [df[df.noise == p].test_acc for p in ps], MODEL_COLORS["hybrid"], "гибридная модель, тест")
+    _band(ax, ps, [df[df.noise == p].test_acc for p in ps], MODEL_COLORS["hybrid"], "hybrid model, test")
     base_path = RESULTS / "base.csv"
     if base_path.exists():
         b = pd.read_csv(base_path)
         mlp = b[(b.dataset == "mnist38") & (b.n_qubits == 4) & (b.model == "mlp")].test_acc
-        ax.axhline(mlp.mean(), color=MODEL_COLORS["mlp"], ls="--", lw=1.5, label=f"MLP без шума ({mlp.mean():.3f})")
-        ref_note = [f"Для сравнения: MLP на той же задаче без шума даёт {_ms(mlp)} (серия base).", ""]
+        ax.axhline(mlp.mean(), color=MODEL_COLORS["mlp"], ls="--", lw=1.5, label=f"MLP without noise ({mlp.mean():.3f})")
+        ref_note = [f"For reference: the MLP on the same task without noise reaches {_ms(mlp)} (series base).", ""]
     ax.set_xticks(ps, [f"{p:g}" for p in ps])
-    ax.set_xlabel("вероятность деполяризации p после каждого слоя")
-    _style(ax, "точность на тесте")
+    ax.set_xlabel("depolarisation probability p after each layer")
+    _style(ax, "test accuracy")
     ax.legend(frameon=False)
-    ax.set_title("MNIST 3 и 8, 4 кубита, L = 2: влияние шума (среднее ± std по 5 seed)", fontsize=10, loc="left")
+    ax.set_title("MNIST 3 and 8, 4 qubits, L = 2: effect of noise (mean ± std over 5 seeds)", fontsize=10, loc="left")
     fig.tight_layout()
     fig.savefig(RESULTS / "noise.png", dpi=160)
-    return ["## Влияние деполяризующего шума", "", "\n".join(lines), ""] + ref_note
+    return ["## Effect of depolarising noise", "", "\n".join(lines), ""] + ref_note
 
 
 # --------------------------------------------------------------------------- barren plateaus
 
 def summarize_barren(df):
-    lines = ["| Схема | Стоимость | Глубина | " + " | ".join(f"n = {n}" for n in sorted(df.n_qubits.unique())) + " |",
+    lines = ["| Circuit | Cost | Depth | " + " | ".join(f"n = {n}" for n in sorted(df.n_qubits.unique())) + " |",
              "|---|---|---|" + "---|" * df.n_qubits.nunique()]
-    names = {"ring": "кольцо CNOT", "brick": "кирпичная кладка"}
-    cost = {"local": "локальная ⟨Z₀⟩", "global": "глобальная ⟨Z…Z⟩"}
+    names = {"ring": "CNOT ring", "brick": "brickwork"}
+    cost = {"local": "local ⟨Z₀⟩", "global": "global ⟨Z…Z⟩"}
     for a in ("ring", "brick"):
         for c in ("local", "global"):
             for dname in sorted(df.depth.unique(), key=lambda s: int(s.split()[-1])):
                 sub = df[(df.ansatz == a) & (df.cost == c) & (df.depth == dname)].sort_values("n_qubits")
                 lines.append(f"| {names[a]} | {cost[c]} | {dname} | " + " | ".join(f"{v:.1e}" for v in sub.var_grad) + " |")
-    return ["## Дисперсия градиента Var(∂C/∂θ) по случайным схемам", "", "\n".join(lines), "",
-            "График строит сам скрипт `barren_plateaus.py` (results/barren.png).", ""]
+    return ["## Gradient variance Var(∂C/∂θ) over random circuits", "", "\n".join(lines), "",
+            "The plot is produced by `barren_plateaus.py` itself (results/barren.png).", ""]
 
 
 SERIES = {"base": summarize_base, "depth": summarize_depth, "encoding": summarize_encoding,
@@ -331,7 +331,7 @@ def main():
     names = [s for s in SERIES if (RESULTS / f"{s}.csv").exists()] if arg == "all" else [arg]
     for series in names:
         df = pd.read_csv(RESULTS / f"{series}.csv")
-        md = [f"# Сводка серии `{series}`", "", f"Всего строк: {len(df)}.", ""] + SERIES[series](df)
+        md = [f"# Summary of series `{series}`", "", f"Total rows: {len(df)}.", ""] + SERIES[series](df)
         (RESULTS / f"{series}_summary.md").write_text("\n".join(md), encoding="utf-8")
         print("\n".join(md))
 

@@ -1,30 +1,30 @@
-"""Эксперимент 05: кривые обучения по объёму обучающей выборки.
+"""Experiment 05: learning curves over the size of the training set.
 
-В литературе встречается утверждение, что квантовые модели лучше обобщают при
-малом числе обучающих примеров. В HQNN_Valid_01 все модели обучались на 600
-объектах, и при таком объёме различий почти не было. Здесь обучающая выборка
-уменьшается до 25, 50, 100, 200 и 400 объектов, а валидационная и тестовая
-части остаются теми же, что в HQNN_Valid_01 (по 200 изображений MNIST),
-поэтому точность при разных объёмах сравнима.
+The quantum machine learning literature sometimes claims that quantum models
+generalise better when few training examples are available. In HQNN_Valid_01 all
+models were trained on 600 samples, and at that size there were hardly any
+differences. Here the training set is reduced to 25, 50, 100, 200 and 400 samples,
+while the validation and test parts stay the same as in HQNN_Valid_01 (200 MNIST
+images each), so accuracy at different sizes is directly comparable.
 
-Подвыборка берётся стратифицированно и зависит от seed. Вложенности подвыборок
-нет: при каждом объёме объекты выбираются заново из тех же 600. Чтобы маленькие
-выборки не получали меньше шагов оптимизации, число эпох растёт обратно объёму:
-epochs = ceil(40 · 600 / n), то есть при любом n модель делает примерно столько же
-шагов градиентного спуска (около 760), сколько при обучении на 600 объектах.
-Точность на валидации проверяется примерно 40 раз за обучение (каждые
-epochs // 40 эпох), как и при 600 объектах; по ней выбираются веса и lr.
-PCA и масштабирование, как и раньше, обучаются на полной обучающей части.
+The subsample is stratified and depends on the seed. Subsamples are not nested: at
+every size the samples are drawn anew from the same 600. To keep small training
+sets from receiving fewer optimisation steps, the number of epochs grows inversely
+with the size: epochs = ceil(40 · 600 / n), so that at any n the model takes roughly
+as many gradient steps (about 760) as when training on 600 samples.
+Validation accuracy is checked about 40 times per training run (every
+epochs // 40 epochs), as with 600 samples; weights and lr are selected on it.
+PCA and scaling are, as before, fitted on the full training part.
 
-Сравниваются две постановки на MNIST 3 и 8:
-  angle4  угловое кодирование, 4 кубита, 4 признака
-  amp16   амплитудное кодирование 16 признаков в 4 кубита (там, где в Valid_01
-          гибридная модель обошла MLP)
-и модели: гибридная, MLP того же размера, логистическая регрессия, SVM (RBF).
-Строки для n = 600 берутся из HQNN_Valid_01 (серии base, encoding, amp16).
+Two settings on MNIST 3 and 8 are compared:
+  angle4  angle encoding, 4 qubits, 4 features
+  amp16   amplitude encoding of 16 features into 4 qubits (where in Valid_01 the
+          hybrid model beat the MLP)
+with the models: hybrid, MLP of the same size, logistic regression, SVM (RBF).
+Rows for n = 600 are taken from HQNN_Valid_01 (series base, encoding, amp16).
 
     python learning_curves.py            # results/curves.csv
-    python learning_curves.py --summary  # только таблицы и график
+    python learning_curves.py --summary  # tables and plot only
 """
 from __future__ import annotations
 
@@ -77,7 +77,7 @@ def job(args):
     X_tr, X_va, X_te, y_tr, y_va, y_te = load_data(cfg.dataset, cfg.d, seed)
     X_tr, y_tr = subsample(X_tr, y_tr, n, seed)
     epochs = math.ceil(BASE_EPOCHS * FULL_N / n)
-    eval_every = max(1, epochs // BASE_EPOCHS)  # около 40 проверок на валидации при любом n
+    eval_every = max(1, epochs // BASE_EPOCHS)  # about 40 validation checks at any n
     best = None
     if model in ("logreg", "svm"):
         for C in (0.1, 1.0, 10.0):
@@ -121,7 +121,7 @@ def job(args):
 
 
 def reuse_full() -> list[dict]:
-    """Строки для n = 600 из HQNN_Valid_01: те же модели, разбиения и процедура."""
+    """Rows for n = 600 from HQNN_Valid_01: same models, splits and procedure."""
     rows = []
     want = {"angle4": dict(encoding="angle", n_qubits=4, d=4), "amp16": dict(encoding="amplitude", n_qubits=4, d=16)}
     for name in ("base.csv", "encoding.csv", "amp16.csv"):
@@ -150,27 +150,27 @@ def compute():
     have = {(r["setting"], r["model"], int(r["n_train"]), int(r["seed"])) for r in rows}
     todo = [j for j in product(SETTINGS, MODELS, SIZES, SEEDS) if j not in have]
     todo.sort(key=lambda j: (j[1] == "hybrid", j[2]))
-    print(f"уже есть {len(rows)}, осталось {len(todo)}")
+    print(f"{len(rows)} done, {len(todo)} remaining")
     with Pool(max(1, os.cpu_count() or 2)) as pool:
         for row in pool.imap_unordered(job, todo):
             rows.append(row)
             pd.DataFrame(rows).to_csv(out, index=False)
 
 
-NAMES = {"hybrid": "Гибридная", "mlp": "MLP", "logreg": "Логрегрессия", "svm": "SVM (RBF)"}
+NAMES = {"hybrid": "Hybrid", "mlp": "MLP", "logreg": "Logistic regression", "svm": "SVM (RBF)"}
 COLORS = {"hybrid": "#2a78d6", "mlp": "#eb6834", "logreg": "#1baf7a", "svm": "#eda100"}
-TITLES = {"angle4": "Угловое кодирование, 4 кубита, 4 признака",
-          "amp16": "Амплитудное кодирование, 4 кубита, 16 признаков"}
+TITLES = {"angle4": "Angle encoding, 4 qubits, 4 features",
+          "amp16": "Amplitude encoding, 4 qubits, 16 features"}
 
 
 def summary():
     import matplotlib.pyplot as plt
     df = pd.read_csv(RESULTS / "curves.csv")
     sizes = sorted(df.n_train.unique())
-    md = ["# Сводка эксперимента 05", "", "MNIST 3 и 8, точность на тесте (200 изображений), среднее ± std по 5 seed.", ""]
+    md = ["# Summary of experiment 05", "", "MNIST 3 and 8, test accuracy (200 images), mean ± std over 5 seeds.", ""]
     fig, axes = plt.subplots(1, 2, figsize=(12, 4.4), sharey=False)
     for ax, setting in zip(axes, SETTINGS):
-        md += [f"## {TITLES[setting]}", "", "| Объём обучения | " + " | ".join(NAMES[m] for m in MODELS) + " | Гибридная − MLP |",
+        md += [f"## {TITLES[setting]}", "", "| Training size | " + " | ".join(NAMES[m] for m in MODELS) + " | Hybrid − MLP |",
                "|---|" + "---|" * (len(MODELS) + 1)]
         for n in sizes:
             by = {m: df[(df.setting == setting) & (df.model == m) & (df.n_train == n)].set_index("seed").test_acc.sort_index()
@@ -182,19 +182,20 @@ def summary():
         for m in MODELS:
             s = df[(df.setting == setting) & (df.model == m)].groupby("n_train").test_acc
             mean, sd = s.mean(), s.std()
-            ax.fill_between(mean.index, mean - sd, mean + sd, color=COLORS[m], alpha=0.12, lw=0)
+            ax.fill_between(mean.index, mean - sd, mean + sd, color=COLORS[m], alpha=0.08, lw=0)
             ax.plot(mean.index, mean.values, color=COLORS[m], lw=2, marker="o", ms=6, mec="white", mew=1.2, label=NAMES[m])
         ax.set_xscale("log")
+        ax.minorticks_off()
         ax.set_xticks(sizes, [str(s) for s in sizes])
-        ax.set_xlabel("объём обучающей выборки (логарифмическая шкала)")
-        ax.set_ylabel("точность на тесте")
+        ax.set_xlabel("training set size (log scale)")
+        ax.set_ylabel("test accuracy")
         ax.set_title(TITLES[setting], fontsize=10, loc="left")
         ax.grid(axis="y", color="#e5e5e5", linewidth=0.8)
         ax.set_axisbelow(True)
         for side in ("top", "right"):
             ax.spines[side].set_visible(False)
     axes[0].legend(frameon=False, fontsize=9)
-    fig.suptitle("Кривые обучения по объёму данных, MNIST 3 и 8 (среднее ± std по 5 seed)", fontsize=11, x=0.01, ha="left")
+    fig.suptitle("Learning curves over training set size, MNIST 3 and 8 (mean ± std over 5 seeds)", fontsize=11, x=0.01, ha="left")
     fig.tight_layout()
     fig.savefig(RESULTS / "curves.png", dpi=160)
     (RESULTS / "curves_summary.md").write_text("\n".join(md), encoding="utf-8")

@@ -1,10 +1,10 @@
-# Сводка серии `noise`
+# Summary of series `noise`
 
-Всего строк: 30.
+Total rows: 30.
 
-## Влияние деполяризующего шума
+## Effect of depolarising noise
 
-| Вероятность деполяризации p | Точность на тесте | Точность на обучении | Время, с |
+| Depolarisation probability p | Test accuracy | Training accuracy | Time, s |
 |---|---|---|---|
 | 0 | 0.847 ± 0.020 | 0.849 ± 0.014 | 12.6 |
 | 0.01 | 0.847 ± 0.016 | 0.849 ± 0.017 | 48.1 |
@@ -13,4 +13,4 @@
 | 0.1 | 0.848 ± 0.018 | 0.845 ± 0.014 | 48.9 |
 | 0.2 | 0.846 ± 0.017 | 0.836 ± 0.018 | 110.7 |
 
-Для сравнения: MLP на той же задаче без шума даёт 0.847 ± 0.010 (серия base).
+For reference: the MLP on the same task without noise reaches 0.847 ± 0.010 (series base).

@@ -1,58 +1,58 @@
-# HQNN, эксперимент 02: объясняется ли эффект амплитудного кодирования квадратичными формами
+# HQNN, experiment 02: is the amplitude encoding effect explained by quadratic forms?
 
-## Вопрос
+## Question
 
-В серии amp16 из `HQNN_Valid_01` нашёлся единственный воспроизводимый эффект всей работы. При амплитудном кодировании 16 признаков в 4 кубита гибридная модель на MNIST оказалась точнее MLP того же размера на 12 seed из 15 (p = 0.001). В README той серии было предложено объяснение. Каждый выход схемы $\langle Z_k\rangle = \langle\psi|U^\dagger Z_k U|\psi\rangle$ при нормированном входе $\psi = (Wx+b)/\|Wx+b\|$ является квадратичной формой от $\psi$, а выходной слой берёт их линейную комбинацию. Если эффект создаёт именно этот вид функции, а не квантовая схема как таковая, то классические модели с тем же видом функции должны догнать гибридную модель. Этот эксперимент проверяет эту гипотезу.
+The amp16 series in `HQNN_Valid_01` produced the only reproducible effect of the whole study. With amplitude encoding of 16 features into 4 qubits the hybrid model on MNIST was more accurate than an MLP of the same size on 12 of 15 seeds (p = 0.001). The README of that series proposed an explanation. Each circuit output $\langle Z_k\rangle = \langle\psi|U^\dagger Z_k U|\psi\rangle$ with a normalised input $\psi = (Wx+b)/\|Wx+b\|$ is a quadratic form in $\psi$, and the output layer takes a linear combination of them. If the effect is created by this type of function rather than by the quantum circuit as such, classical models with the same type of function should catch up with the hybrid model. This experiment tests that hypothesis.
 
-## Какие модели сравниваются
+## Models compared
 
-Все модели получают одни и те же 16 главных компонент на одних и тех же разбиениях данных (60/20/20, 15 seed). Гибридная модель, MLP, MLP с нормировкой, логистическая регрессия и SVM с RBF-ядром взяты из `HQNN_Valid_01`, где они уже были посчитаны, а для Breast Cancer досчитаны для seed 5–14. Новых классических моделей шесть, и у всех есть квадратичный индуктивный сдвиг.
+All models receive the same 16 principal components on the same data splits (60/20/20, 15 seeds). The hybrid model, the MLP, the MLP with normalisation, logistic regression and the SVM with an RBF kernel are taken from `HQNN_Valid_01`, where they had already been computed, and for Breast Cancer they are computed here for seeds 5 to 14. There are six new classical models, all with a quadratic inductive bias.
 
-| Модель | Что это |
+| Model | What it is |
 |---|---|
-| Копия с ортогональной O | Та же архитектура, что у гибридной модели, но квантовая схема заменена произвольной обучаемой ортогональной матрицей $O$ размера 16×16: выходы равны $\sum_j s_{kj}(Ou)_j^2$, где $s_{kj}=\pm1$ совпадают с собственными значениями $Z_k$ на базисных состояниях. |
-| Копия с унитарной U | То же с произвольной комплексной унитарной матрицей; этот класс функций целиком включает гибридную модель. |
-| Свободные квадратичные формы | Четыре формы $u^\top A_k u$ с произвольными симметричными $A_k$, самый широкий класс этого вида. |
-| SVM с полиномиальным ядром степени 2 на u | Ядровой метод с тем же видом функции, $u = x/\|x\|$. |
-| Логистическая регрессия на мономах u | Линейная модель по всем мономам степени не выше 2 от нормированного вектора. |
-| Логистическая регрессия на мономах x | То же без нормировки; проверяет, нужна ли нормировка вообще. |
+| Copy with orthogonal O | The same architecture as the hybrid model, but the quantum circuit is replaced by an arbitrary trainable 16×16 orthogonal matrix $O$: the outputs equal $\sum_j s_{kj}(Ou)_j^2$, where $s_{kj}=\pm1$ match the eigenvalues of $Z_k$ on the basis states. |
+| Copy with unitary U | The same with an arbitrary complex unitary matrix; this function class fully contains the hybrid model. |
+| Free quadratic forms | Four forms $u^\top A_k u$ with arbitrary symmetric $A_k$, the widest class of this kind. |
+| SVM with a polynomial kernel of degree 2 on u | A kernel method with the same type of function, $u = x/\|x\|$. |
+| Logistic regression on monomials of u | A linear model over all monomials of degree at most 2 of the normalised vector. |
+| Logistic regression on monomials of x | The same without normalisation; checks whether normalisation is needed at all. |
 
-Нейросетевые модели обучаются по той же процедуре, что в `HQNN_Valid_01`: Adam, скорости обучения 0.01 и 0.05, 40 эпох, веса и скорость выбираются по валидации. У логистических регрессий по валидации выбирается C из {0.01, 0.1, 1, 10}, у полиномиального SVM C из {0.1, 1, 10} и свободный член ядра из {0, 1}. Перед запуском проверено, что классическая копия при $O = I$ даёт ровно те же $\langle Z_k\rangle$, что PennyLane при амплитудном кодировании.
+The neural models are trained with the same procedure as in `HQNN_Valid_01`: Adam, learning rates 0.01 and 0.05, 40 epochs, with weights and learning rate selected on validation. For the logistic regressions C is selected on validation from {0.01, 0.1, 1, 10}; for the polynomial SVM C is selected from {0.1, 1, 10} and the kernel's free term from {0, 1}. Before the runs it was verified that the classical copy with $O = I$ produces exactly the same $\langle Z_k\rangle$ as PennyLane with amplitude encoding.
 
-## Результаты
+## Results
 
-Полные таблицы лежат в `results/quad_summary.md`, график в `results/quad.png`. В таблице «лучше / равна / хуже» показывает, на скольких seed модель из строки точнее гибридной, так же точна или хуже.
+The full tables are in `results/quad_summary.md`, and the plot is `results/quad.png`. In the table, "better / equal / worse" gives the number of seeds on which the model in that row was more accurate than the hybrid model, equally accurate, or less accurate.
 
-**MNIST, цифры 3 и 8 (15 seed)**
+**MNIST, digits 3 and 8 (15 seeds)**
 
-| Модель | Параметров | Точность на тесте | Модель − гибридная | лучше / равна / хуже | p |
+| Model | Parameters | Test accuracy | Model − hybrid | better / equal / worse | p |
 |---|---|---|---|---|---|
-| Гибридная (амплитудное кодирование) | 306 | 0.965 ± 0.013 | | | |
-| Копия с ортогональной O | 402 | 0.962 ± 0.015 | −0.003 ± 0.010 | 5 / 3 / 7 | 0.238 |
-| Свободные квадратичные формы | 826 | 0.963 ± 0.013 | −0.002 ± 0.015 | 6 / 0 / 9 | 0.613 |
-| Копия с унитарной U | 538 | 0.958 ± 0.015 | −0.007 ± 0.013 | 4 / 0 / 11 | 0.050 |
-| SVM, полиномиальное ядро 2, на u | 117 опорных векторов | 0.969 ± 0.013 | +0.004 ± 0.010 | 9 / 0 / 6 | 0.115 |
-| Логистическая регрессия на мономах u | 153 | 0.974 ± 0.013 | +0.009 ± 0.017 | 11 / 0 / 4 | 0.057 |
-| Логистическая регрессия на мономах x | 153 | 0.981 ± 0.009 | +0.016 ± 0.018 | 11 / 0 / 4 | 0.003 |
+| Hybrid (amplitude encoding) | 306 | 0.965 ± 0.013 | | | |
+| Copy with orthogonal O | 402 | 0.962 ± 0.015 | −0.003 ± 0.010 | 5 / 3 / 7 | 0.238 |
+| Free quadratic forms | 826 | 0.963 ± 0.013 | −0.002 ± 0.015 | 6 / 0 / 9 | 0.613 |
+| Copy with unitary U | 538 | 0.958 ± 0.015 | −0.007 ± 0.013 | 4 / 0 / 11 | 0.050 |
+| SVM, polynomial kernel 2, on u | 117 support vectors | 0.969 ± 0.013 | +0.004 ± 0.010 | 9 / 0 / 6 | 0.115 |
+| Logistic regression on monomials of u | 153 | 0.974 ± 0.013 | +0.009 ± 0.017 | 11 / 0 / 4 | 0.057 |
+| Logistic regression on monomials of x | 153 | 0.981 ± 0.009 | +0.016 ± 0.018 | 11 / 0 / 4 | 0.003 |
 | MLP | 306 | 0.955 ± 0.016 | −0.010 ± 0.010 | 1 / 2 / 12 | 0.001 |
-| MLP с нормировкой | 312 | 0.954 ± 0.016 | −0.011 ± 0.010 | 2 / 0 / 13 | 0.001 |
-| Логистическая регрессия | 17 | 0.951 ± 0.016 | −0.014 ± 0.010 | 3 / 0 / 12 | 0.000 |
-| SVM (RBF) | 224 опорных вектора | 0.974 ± 0.009 | +0.009 ± 0.012 | 11 / 0 / 4 | 0.014 |
+| MLP with normalisation | 312 | 0.954 ± 0.016 | −0.011 ± 0.010 | 2 / 0 / 13 | 0.001 |
+| Logistic regression | 17 | 0.951 ± 0.016 | −0.014 ± 0.010 | 3 / 0 / 12 | 0.000 |
+| SVM (RBF) | 224 support vectors | 0.974 ± 0.009 | +0.009 ± 0.012 | 11 / 0 / 4 | 0.014 |
 
-**Breast Cancer Wisconsin (15 seed).** Гибридная модель даёт 0.964 ± 0.014. Классические копии и свободные квадратичные формы дают от 0.968 до 0.970, полиномиальный SVM 0.967, MLP 0.969, обычная логистическая регрессия 0.973. Ни одна из этих разностей с гибридной моделью не значима, кроме логистической регрессии (p = 0.034, в пользу классической модели). Логистические регрессии на мономах здесь заметно хуже (0.933 и 0.952), то есть квадратичные признаки этому датасету не помогают.
+**Breast Cancer Wisconsin (15 seeds).** The hybrid model reaches 0.964 ± 0.014. The classical copies and the free quadratic forms give 0.968 to 0.970, the polynomial SVM 0.967, the MLP 0.969, and plain logistic regression 0.973. None of these differences from the hybrid model is significant except for logistic regression (p = 0.034, in favour of the classical model). The logistic regressions on monomials are noticeably worse here (0.933 and 0.952), so quadratic features do not help on this dataset.
 
-## Что из этого следует
+## What follows
 
-Гипотеза подтвердилась. Классическая модель с точно таким же видом функции, где квантовая схема заменена произвольной ортогональной матрицей, на MNIST неотличима от гибридной модели (0.962 против 0.965, p = 0.24). Так же ведут себя четыре свободные квадратичные формы (0.963, p = 0.61). Значит, преимущество гибридной модели перед MLP создаёт квадратичный вид функции, а не что-то специфически квантовое.
+The hypothesis is confirmed. A classical model with exactly the same type of function, in which the quantum circuit is replaced by an arbitrary orthogonal matrix, is indistinguishable from the hybrid model on MNIST (0.962 against 0.965, p = 0.24). The four free quadratic forms behave the same way (0.963, p = 0.61). The advantage of the hybrid model over the MLP is therefore created by the quadratic type of function, not by anything specifically quantum.
 
-Более простые квадратичные модели оказались даже лучше гибридной. Логистическая регрессия на всех мономах степени 2 от исходных признаков имеет вдвое меньше параметров (153 против 306), но даёт 0.981 и обходит гибридную модель на 11 seed из 15 (p = 0.003). Нормировка для этого не нужна: на нормированном векторе та же регрессия даёт 0.974. Отсюда видно, почему проигрывал MLP. Для различения цифр 3 и 8 по 16 главным компонентам важны попарные произведения компонент, а маленький MLP с одним скрытым слоем на tanh представляет их хуже, чем модель, в которой они заложены явно.
+Simpler quadratic models turned out to be even better than the hybrid model. Logistic regression on all degree-2 monomials of the original features has half as many parameters (153 against 306), yet reaches 0.981 and beats the hybrid model on 11 of 15 seeds (p = 0.003). Normalisation is not needed for this: on the normalised vector the same regression reaches 0.974. This also shows why the MLP lost. For telling a 3 from an 8 by 16 principal components, pairwise products of the components are important, and a small single-hidden-layer tanh MLP represents them worse than a model in which they are built in explicitly.
 
-Копия с произвольной унитарной матрицей формально включает гибридную модель как частный случай, но получилась чуть хуже неё (0.958, p = 0.050). Правдоподобная причина в том, что плотную унитарную матрицу 16×16 оптимизировать труднее, чем 24 угла поворота схемы, и маленькое пространство параметров схемы работает как регуляризация. При одиннадцати сравнениях в таблице такой p-value нельзя считать надёжным результатом, поэтому в тексте курсовой его стоит упомянуть только как наблюдение.
+The copy with an arbitrary unitary matrix formally contains the hybrid model as a special case, but it came out slightly worse (0.958, p = 0.050). A plausible reason is that a dense 16×16 unitary matrix is harder to optimise than the 24 rotation angles of the circuit, and the small parameter space of the circuit acts as a regulariser. With eleven comparisons in the table, a p-value of this size cannot be considered a reliable result, so in the coursework text it should be mentioned only as an observation.
 
-С 15 seed на Breast Cancer гибридная модель с амплитудным кодированием уже не уступает MLP значимо (0.964 против 0.969, p = 0.34). В серии encoding по 5 seed разница выглядела больше (0.958 против 0.970). Это ещё один пример того, почему выводы по 5 seed нужно формулировать осторожно.
+With 15 seeds on Breast Cancer, the hybrid model with amplitude encoding no longer loses significantly to the MLP (0.964 against 0.969, p = 0.34). In the encoding series with 5 seeds the difference looked larger (0.958 against 0.970). This is another example of why conclusions drawn from 5 seeds must be phrased carefully.
 
-Для главы с результатами получается следующий вывод: единственный найденный эффект гибридной модели полностью объясняется квадратичным индуктивным сдвигом амплитудного кодирования и воспроизводится классическими моделями того же вида, в том числе более простыми.
+The conclusion for the results chapter is that the only effect found for the hybrid model is fully explained by the quadratic inductive bias of amplitude encoding and is reproduced by classical models of the same kind, including simpler ones.
 
-## Как запустить
+## How to run
 
-Код использует общий каркас из соседней папки `HQNN_Valid_01`, поэтому обе папки должны лежать рядом. Команда `python quad_forms.py` считает недостающие запуски и строит сводку, а `python quad_forms.py --summary` только перестраивает таблицы и график по готовому `results/quad.csv`. Полный счёт с нуля занимает около 15 минут на двух процессах. В столбце `source` файла `results/quad.csv` указано, какие строки взяты из `HQNN_Valid_01`.
+The code uses the shared framework from the neighbouring folder `HQNN_Valid_01`, so both folders must sit side by side. `python quad_forms.py` computes the missing runs and builds the summary, and `python quad_forms.py --summary` only rebuilds the tables and plot from the existing `results/quad.csv`. A full run from scratch takes about 15 minutes on two processes. The `source` column of `results/quad.csv` shows which rows were taken from `HQNN_Valid_01`.

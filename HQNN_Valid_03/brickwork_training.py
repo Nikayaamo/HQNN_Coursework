@@ -1,22 +1,22 @@
-"""Эксперимент 03: кольцо CNOT против «кирпичной» схемы при обучении модели.
+"""Experiment 03: CNOT ring versus a "brickwork" circuit when training the model.
 
-В HQNN_Valid_01 (barren_plateaus.py) дисперсия градиента у случайных схем с
-кольцом CNOT падала примерно в 1000 раз от 2 до 10 кубитов уже при L = 2, а у
-«кирпичной» схемы с локальной стоимостью оставалась около 0.3. Здесь проверяется,
-сказывается ли это на обучении настоящей гибридной модели.
+In HQNN_Valid_01 (barren_plateaus.py) the gradient variance of random circuits with
+a CNOT ring dropped by a factor of about 1000 from 2 to 10 qubits already at L = 2,
+while for the "brickwork" circuit with a local cost it stayed at about 0.3. This
+experiment checks whether that matters when training the actual hybrid model.
 
-Модель та же, что в HQNN_Valid_01 (угловое кодирование, L = 2 слоя Rot плюс
-запутывающий слой, выходы ⟨Z_i⟩ всех кубитов), меняется только запутывающий слой:
-  ring   CNOT(0,1), CNOT(1,2), ..., CNOT(n−1,0) друг за другом (как в Valid_01)
-  brick  CNOT на парах (0,1), (2,3), ..., затем на (1,2), (3,4), ...
-Данные: MNIST 3 и 8, число главных компонент равно числу кубитов (8 и 10).
-Для каждой модели записываются кривая обучения (функция потерь и точность на
-валидации по эпохам) и нормы градиента при инициализации, отдельно по
-параметрам квантовой схемы и по входному классическому слою.
-Для ориентира обучается MLP того же размера на тех же признаках.
+The model is the same as in HQNN_Valid_01 (angle encoding, L = 2 layers of Rot plus
+an entangling layer, outputs ⟨Z_i⟩ of all qubits); only the entangling layer changes:
+  ring   CNOT(0,1), CNOT(1,2), ..., CNOT(n−1,0) one after another (as in Valid_01)
+  brick  CNOTs on the pairs (0,1), (2,3), ..., then on (1,2), (3,4), ...
+Data: MNIST 3 and 8, the number of principal components equals the number of
+qubits (8 and 10). For every model the learning curve (loss and validation accuracy
+per epoch) and the gradient norms at initialisation are recorded, separately for
+the parameters of the quantum circuit and for the classical input layer.
+An MLP of the same size on the same features is trained as a reference.
 
     python brickwork_training.py             # results/brick.csv, results/brick_curves.csv
-    python brickwork_training.py --summary   # только таблицы и графики
+    python brickwork_training.py --summary   # tables and plots only
 """
 from __future__ import annotations
 
@@ -57,7 +57,7 @@ def entangler(nq: int, ansatz: str):
 
 
 class Hybrid(torch.nn.Module):
-    """Linear(n → n) → tanh·π/2 → угловое кодирование → L × (Rot + запутывание) → ⟨Z_i⟩ → Linear(n → 2)."""
+    """Linear(n → n) → tanh·π/2 → angle encoding → L × (Rot + entangling) → ⟨Z_i⟩ → Linear(n → 2)."""
 
     def __init__(self, nq: int, ansatz: str, n_layers: int = N_LAYERS):
         super().__init__()
@@ -86,7 +86,7 @@ def _acc(m, X, y):
 
 
 def init_grad_norms(m, X, y):
-    """Нормы градиента функции потерь на всей обучающей выборке при инициализации."""
+    """Gradient norms of the loss over the whole training set at initialisation."""
     m.zero_grad()
     torch.nn.functional.cross_entropy(m(X), y).backward()
     out = {}
@@ -147,14 +147,14 @@ def compute():
     have = {(r["model"], int(r["n_qubits"]), int(r["seed"])) for r in rows}
     todo = [t for t in product(MODELS, QUBITS, SEEDS) if t not in have]
     todo.sort(key=lambda t: (t[0] != "mlp", -t[1]))
-    print(f"уже есть {len(rows)}, осталось {len(todo)}")
+    print(f"{len(rows)} done, {len(todo)} remaining")
     with Pool(max(1, os.cpu_count() or 2)) as pool:
         for row in pool.imap_unordered(job, todo):
             rows.append(row)
             pd.DataFrame(rows).to_csv(out, index=False)
 
 
-NAMES = {"ring": "Гибридная, кольцо CNOT", "brick": "Гибридная, кирпичная схема", "mlp": "MLP того же размера"}
+NAMES = {"ring": "Hybrid, CNOT ring", "brick": "Hybrid, brickwork", "mlp": "MLP of the same size"}
 COLORS = {"ring": "#2a78d6", "brick": "#1baf7a", "mlp": "#eb6834"}
 
 
@@ -162,8 +162,8 @@ def summary():
     from scipy.stats import ttest_rel
     import matplotlib.pyplot as plt
     df = pd.read_csv(RESULTS / "brick.csv")
-    md = ["# Сводка эксперимента 03", "", f"MNIST 3 и 8, угловое кодирование, L = {N_LAYERS}, {len(SEEDS)} seed.", "",
-          "| Кубитов | Модель | Параметров | Точность на тесте | На обучении | Лучшая эпоха | ‖∇‖ по схеме при инициализации | ‖∇‖ по входному слою при инициализации | Время, с |",
+    md = ["# Summary of experiment 03", "", f"MNIST 3 and 8, angle encoding, L = {N_LAYERS}, {len(SEEDS)} seeds.", "",
+          "| Qubits | Model | Parameters | Test accuracy | Training | Best epoch | ‖∇‖ over the circuit at initialisation | ‖∇‖ over the input layer at initialisation | Time, s |",
           "|---|---|---|---|---|---|---|---|---|"]
     for nq in QUBITS:
         for m in MODELS:
@@ -171,8 +171,8 @@ def summary():
             gq = f"{s.grad0_quantum.mean():.1e}" if m != "mlp" else ""
             md.append(f"| {nq} | {NAMES[m]} | {int(s.n_params.median())} | {s.test_acc.mean():.3f} ± {s.test_acc.std():.3f} "
                       f"| {s.train_acc.mean():.3f} | {s.best_epoch.mean():.1f} | {gq} | {s.grad0_pre.mean():.1e} | {s.seconds.mean():.0f} |")
-    md += ["", "## Попарные разности на одинаковых разбиениях", "",
-           "| Кубитов | Сравнение | Разность, среднее ± std | лучше / равна / хуже | p (парный t-тест) |", "|---|---|---|---|---|"]
+    md += ["", "## Paired differences on identical splits", "",
+           "| Qubits | Comparison | Difference, mean ± std | better / equal / worse | p (paired t-test) |", "|---|---|---|---|---|"]
     for nq in QUBITS:
         by = {m: df[(df.n_qubits == nq) & (df.model == m)].set_index("seed").test_acc.sort_index() for m in MODELS}
         for a, b in (("brick", "ring"), ("ring", "mlp"), ("brick", "mlp")):
@@ -193,18 +193,18 @@ def summary():
                 mean, sd = curves[:, :, k].mean(0), curves[:, :, k].std(0)
                 ax.fill_between(ep, mean - sd, mean + sd, color=COLORS[m], alpha=0.12, lw=0)
                 ax.plot(ep, mean, color=COLORS[m], lw=2, label=NAMES[m])
-        axes[0, j].set_title(f"{nq} кубитов: функция потерь на обучении", fontsize=10, loc="left")
-        axes[1, j].set_title(f"{nq} кубитов: точность на валидации", fontsize=10, loc="left")
-        axes[1, j].set_xlabel("эпоха (выбранный по валидации lr)")
+        axes[0, j].set_title(f"{nq} qubits: training loss", fontsize=10, loc="left")
+        axes[1, j].set_title(f"{nq} qubits: validation accuracy", fontsize=10, loc="left")
+        axes[1, j].set_xlabel("epoch (lr selected on validation)")
     for ax in axes.ravel():
         ax.grid(axis="y", color="#e5e5e5", linewidth=0.8)
         ax.set_axisbelow(True)
         for side in ("top", "right"):
             ax.spines[side].set_visible(False)
     axes[0, 0].set_ylabel("cross-entropy")
-    axes[1, 0].set_ylabel("точность")
+    axes[1, 0].set_ylabel("accuracy")
     axes[0, 0].legend(frameon=False, fontsize=9)
-    fig.suptitle(f"Кривые обучения: среднее ± std по {len(SEEDS)} seed", fontsize=11, x=0.01, ha="left")
+    fig.suptitle(f"Learning curves: mean ± std over {len(SEEDS)} seeds", fontsize=11, x=0.01, ha="left")
     fig.tight_layout()
     fig.savefig(RESULTS / "brick_curves.png", dpi=160)
 

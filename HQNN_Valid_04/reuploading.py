@@ -1,30 +1,33 @@
-"""Эксперимент 04: повторная загрузка данных (data re-uploading).
+"""Experiment 04: data re-uploading.
 
-Schuld, Sweke и Meyer (2021) показали, что выход вариационной схемы является
-частичным рядом Фурье по входным данным, а набор частот задаётся тем, сколько раз
-данные загружаются в схему. При однократном кодировании x через R(x) на одном
-кубите модель содержит только частоту 1 (в ноутбуке HQNN_Prob_01 это видно как
-f(x; θ) = cos(x + θ)). При r загрузках доступны частоты 0, 1, ..., r.
+Schuld, Sweke and Meyer (2021) showed that the output of a variational circuit is
+a partial Fourier series in the input data, and that the set of frequencies is fixed
+by how many times the data are loaded into the circuit. With a single encoding of x
+through R(x) on one qubit the model contains only frequency 1 (in the notebook
+HQNN_Prob_01 this shows up as f(x; θ) = cos(x + θ)). With r loadings the frequencies
+0, 1, ..., r become available.
 
-Эксперимент состоит из двух частей.
+The experiment has two parts.
 
-Часть A (toy). Один кубит, модель f(x) = a·⟨Z⟩ + c, где схема чередует обучаемые
-повороты и r загрузок RX(x). Целевая функция содержит частоты 1, 2 и 3:
+Part A (toy). One qubit, model f(x) = a·⟨Z⟩ + c, where the circuit alternates
+trainable rotations and r loadings RX(x). The target function contains the
+frequencies 1, 2 and 3:
     g(x) = 0.5 cos(x) + 0.3 sin(2x + 0.4) + 0.2 cos(3x + 1.0).
-Теория предсказывает, что при r = 1 модель приблизит только первую гармонику,
-при r = 2 первые две, а при r ≥ 3 сможет приблизить g целиком. Для каждого r
-модель обучается с 5 разных инициализаций, записываются ошибка (MSE) и
-спектр Фурье полученной функции.
+The theory predicts that with r = 1 the model will approximate only the first
+harmonic, with r = 2 the first two, and with r ≥ 3 it can approximate g fully. For
+every r the model is trained from 5 different initialisations, and the error (MSE)
+and the Fourier spectrum of the fitted function are recorded.
 
-Часть B (MNIST). Гибридная модель из HQNN_Valid_01 (4 кубита, угловое кодирование)
-в двух вариантах: данные кодируются один раз перед первым слоем или заново перед
-каждым из L слоёв. Число обучаемых параметров у вариантов одинаковое, потому что
-повторная загрузка использует те же углы. L = 1, 2, 3, 4; 5 seed; для ориентира
-MLP того же размера (его строки совпадают с серией depth из HQNN_Valid_01).
+Part B (MNIST). The hybrid model from HQNN_Valid_01 (4 qubits, angle encoding) in
+two variants: the data are encoded once before the first layer, or again before
+each of the L layers. Both variants have the same number of trainable parameters,
+because re-uploading reuses the same angles. L = 1, 2, 3, 4; 5 seeds; an MLP of the
+same size serves as a reference (its rows coincide with the depth series of
+HQNN_Valid_01).
 
-    python reuploading.py            # обе части: results/toy.csv, results/mnist.csv
-    python reuploading.py --toy      # только часть A (около 1 минуты)
-    python reuploading.py --summary  # только таблицы и графики
+    python reuploading.py            # both parts: results/toy.csv, results/mnist.csv
+    python reuploading.py --toy      # part A only (about 1 minute)
+    python reuploading.py --summary  # tables and plots only
 """
 from __future__ import annotations
 
@@ -48,7 +51,7 @@ from hqnn_exp import Config, load_data, make_mlp  # noqa: E402
 RESULTS = HERE / "results"
 SEEDS = range(5)
 
-# --------------------------------------------------------------------------- часть A: ряд Фурье
+# --------------------------------------------------------------------------- part A: Fourier series
 
 TOY_R = (1, 2, 3, 4)
 TOY_STEPS = 600
@@ -99,7 +102,7 @@ def toy_job(args):
     return row
 
 
-# --------------------------------------------------------------------------- часть B: MNIST
+# --------------------------------------------------------------------------- part B: MNIST
 
 MNIST_L = (1, 2, 3, 4)
 NQ = 4
@@ -175,7 +178,7 @@ def _run(fn, jobs, out: Path, keycols):
     rows = pd.read_csv(out).to_dict("records") if out.exists() else []
     have = {tuple(int(r[k]) if k != "model" else r[k] for k in keycols) for r in rows}
     todo = [j for j in jobs if j not in have]
-    print(f"{out.name}: уже есть {len(rows)}, осталось {len(todo)}")
+    print(f"{out.name}: {len(rows)} done, {len(todo)} remaining")
     with Pool(max(1, os.cpu_count() or 2)) as pool:
         for row in pool.imap_unordered(fn, todo):
             rows.append(row)
@@ -191,43 +194,43 @@ def compute(toy_only=False):
         _run(mnist_job, jobs, RESULTS / "mnist.csv", ("model", "n_layers", "seed"))
 
 
-# --------------------------------------------------------------------------- сводка
+# --------------------------------------------------------------------------- summary
 
 def summary():
     import matplotlib.pyplot as plt
-    md = ["# Сводка эксперимента 04", ""]
+    md = ["# Summary of experiment 04", ""]
     toy_path, mnist_path = RESULTS / "toy.csv", RESULTS / "mnist.csv"
     if toy_path.exists():
         t = pd.read_csv(toy_path)
-        md += ["## Часть A: однокубитная модель и ряд Фурье", "",
-               "Амплитуды гармоник полученной функции (среднее по инициализациям). У целевой функции они равны 0.5, 0.3 и 0.2 на частотах 1, 2 и 3.", "",
-               "| Загрузок r | MSE (медиана) | Частота 1 | Частота 2 | Частота 3 | Частота 4 |", "|---|---|---|---|---|---|"]
+        md += ["## Part A: single-qubit model and Fourier series", "",
+               "Harmonic amplitudes of the fitted function (mean over initialisations). For the target function they equal 0.5, 0.3 and 0.2 at frequencies 1, 2 and 3.", "",
+               "| Loadings r | MSE (median) | Frequency 1 | Frequency 2 | Frequency 3 | Frequency 4 |", "|---|---|---|---|---|---|"]
         for r in TOY_R:
             s = t[t.r == r]
             md.append(f"| {r} | {s.mse.median():.1e} | " + " | ".join(f"{s[f'amp_{k}'].mean():.3f}" for k in range(1, 5)) + " |")
         md.append("")
         fig, ax = plt.subplots(figsize=(8, 4.2))
         xs = np.linspace(-np.pi, np.pi, 256)[:-1]
-        ax.plot(xs, target(xs), color="#222222", lw=2.5, label="целевая g(x)")
-        shades = {1: "#c4dcf8", 2: "#86b6ef", 3: "#2a78d6", 4: "#0d366b"}
+        ax.plot(xs, target(xs), color="#cfcfcf", lw=7, solid_capstyle="round", zorder=1, label="target g(x)")
+        shades = {1: "#86b6ef", 2: "#2a78d6", 3: "#0d366b", 4: "#eb6834"}
         for r in TOY_R:
             s = t[t.r == r].sort_values("mse").iloc[0]
-            ax.plot(xs, np.array(s.pred.split(), dtype=float), color=shades[r], lw=1.8, ls="--" if r < 3 else "-",
-                    label=f"r = {r} (MSE {s.mse:.1e})")
+            ax.plot(xs, np.array(s.pred.split(), dtype=float), color=shades[r], lw=1.8,
+                    ls={1: "--", 2: "--", 3: "-", 4: ":"}[r], zorder=2, label=f"r = {r} (MSE {s.mse:.1e})")
         ax.set_xlabel("x")
         ax.set_ylabel("f(x)")
         ax.legend(frameon=False, fontsize=8.5)
         ax.grid(color="#e5e5e5", linewidth=0.8)
         for side in ("top", "right"):
             ax.spines[side].set_visible(False)
-        ax.set_title("Однокубитная модель с r загрузками x (лучшая из 5 инициализаций)", fontsize=10, loc="left")
+        ax.set_title("Single-qubit model with r loadings of x (best of 5 initialisations)", fontsize=10, loc="left")
         fig.tight_layout()
         fig.savefig(RESULTS / "toy.png", dpi=160)
     if mnist_path.exists():
         from scipy.stats import ttest_rel
         m = pd.read_csv(mnist_path)
-        md += ["## Часть B: MNIST 3 и 8, 4 кубита", "",
-               "| Слоёв L | Однократное кодирование | Повторная загрузка | MLP | Повторная − однократная | лучше / равна / хуже | p |",
+        md += ["## Part B: MNIST 3 and 8, 4 qubits", "",
+               "| Layers L | Single encoding | Re-uploading | MLP | Re-uploading − single | better / equal / worse | p |",
                "|---|---|---|---|---|---|---|"]
         for L in MNIST_L:
             by = {k: m[(m.n_layers == L) & (m.model == k)].set_index("seed").test_acc.sort_index()
